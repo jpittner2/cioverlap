@@ -1,5 +1,12 @@
 #include "drt.h"
 
+Partition::Partition(const abcrow &abc) : NRVec<int>(0,abc.a+abc.b+abc.c)
+{int i= -1; 
+for(int j=0; j<abc.a; j++) v[++i]=2;  
+for(int j=0; j<abc.b; j++) v[++i]=1;
+}
+
+
 //generate paldus table from gelfand one
 paldustab::paldustab(const gelfpat &g) :  NRVec<abcrow>(g.orbnum())
 {
@@ -41,14 +48,29 @@ return s;
 
 ostream& operator<<(ostream &s, const abcrow &x)
 {
-s <<(int) x.a <<" "<<(int)x.b <<" "<<(int)x.c<<"\n";
+s <<(int) x.a <<" "<<(int)x.b <<" "<<(int)x.c;
 return s;
 }
 
 ostream& operator<<(ostream &s, const paldustab &x)
 {
-for(int i=x.size(); i>0; --i) s <<x[i];
+for(int i=x.size(); i>0; --i) s <<x[i] <<"\n";
 return s;
+}
+
+
+void paldustab::weight(gelfweight &w) const
+{
+if(w.size()!=nn) laerror("incompatible dimensions in gelfpat::weight");
+register int sh,sl;
+
+sl=0;
+for(int i=0; i<nn; ++i)
+        {
+        sh=v[i].a*2+v[i].b;
+        w[i+1] = sh-sl;
+        sl=sh;
+        }
 }
 
 
@@ -140,6 +162,7 @@ norb=toprow.a+toprow.b+toprow.c;
 list = new drtentry* [norb+1];
 
 //generate all distinct rows
+//@@@test shavitt formula for the number of distinct rows
 
 list[norb] = new drtentry(toprow);
 for(int i=norb-1; i>=0; --i)
@@ -165,6 +188,31 @@ for(int i=norb-1; i>=0; --i)
 //check that at level 0 there is single zero entry
 if(list[0]->next || list[0]->abc.a || list[0]->abc.b ||list[0]->abc.c )
 	laerror("inconsistency in drt generation");
+
+//@@@verify total number of entries vs. shavitt formula
+
+//setup vertex and edge weighting for calculation of lexical indices
+for(int i=1; i<=norb; ++i)
+	{
+	drtentry *p = list[i];
+	while(p)
+		{
+		if(i==1) p->lexx=1; 
+		else
+		    {
+		    lexindex tmp=0;
+		    for(int j=0; j<4; ++j)
+			if(p->downchain[j])
+				{
+				lexindex hlp = p->downchain[j]->lexx;
+				p->lexx += hlp;
+				p->lexy[j]=tmp;
+				tmp+= hlp;
+				}
+		    }
+		p=p->next;
+		}
+	}
 }
 
 
@@ -193,7 +241,8 @@ for(int i=d.orbnum(); i>=0; i--)
 	drtentry *p=list[i];
 	while(p) 
 		{
-		s <<"        "<<p->abc;
+		s <<"        "<<p->abc << " : " <<p->lexx <<
+		" : " <<p->lexy[0]<<" " <<p ->lexy[1]<<" "<<p->lexy[2]<<" "<<p->lexy[3] <<"\n";
 		p=p->next;
 		}
 	}
@@ -210,7 +259,7 @@ const drtentry *p=d[nn];
 v[nn-1] = p->abc;
 for(int i=nn-1; i>0; --i)
 	{
-	p= p->downchain[s[i]];
+	p= p->downchain[s[nn-1-i]];
 	v[i-1] = p->abc;
 	}
 }
@@ -228,16 +277,79 @@ for(int i=nn; i>0; --i)
 	for(k=0; k<4; ++k)  if(d == abcdelta[k]) goto found;
 	laerror("illegal paldus table");
 	found:
-	v[i-1]=k;
+	v[nn-i]=k;
 	}
 }
 
 ostream& operator<<(ostream &o, const shavittpath &s)
 {
-for(int i=s.size()-1; i>=0; --i)  o<< (char) ('0'+s[i]);
-o<<"\n";
+for(int i=0; i<s.size(); ++i)  o<< (char) ('0'+s[i]);
 return o;
 }
 
 
-//@@@ vsechny cesty v lex drt - jiny zpusob gelf. baze!
+void shavittpath::weight(const drt &d, gelfweight &w) const
+{
+if(nn != w.size() || nn != d.orbnum()) laerror("incompatible DRT, weight, and Shavitt path");
+int sl,sh;
+
+const drtentry *p=d[0];
+sl=0;
+for(int i=0; i<nn; ++i)
+        {
+        p= p->upchain[v[nn-1-i]];
+        sh = p->abc.a*2 +p->abc.b;
+	w[i+1] = sh-sl;
+        sl=sh;
+        }
+}
+
+
+const lexindex shavittpath::index(const drt &d) const
+{
+lexindex s=0;
+const drtentry *p = d[nn];
+for(int i=0; i<nn; ++i)
+	{
+	s+= p->lexy[v[i]];
+	p= p->downchain[v[i]];
+	}
+return s;
+}
+
+
+
+//generate recursively all paths in the shavitt graph and process them
+//paths will be in gelfand lexicografic order provided the DRT has been ordered on each level
+
+static shavittpath workpath;
+static int drt_count;
+static void (*drt_process)(const shavittpath &);
+static int drt_norb;
+void shavitt_gen(const int level, const drtentry *vertex)
+{
+if(level<0)
+        {
+        drt_count++;
+        (*drt_process)(workpath);
+        return;
+        }
+for(int i=0; i<4; ++i)
+    if(vertex->downchain[i])
+        {
+        workpath[drt_norb-1-level]=i;
+        shavitt_gen(level-1,vertex->downchain[i]);
+        }
+}
+
+int shavitt_gener(const drt &d, NRVec<shavittpath> *drtbasis, void (*process)(const shavittpath &))
+{ 
+drt_count=0;
+drt_norb=d.orbnum();
+drt_process=process;
+workpath.resize(drt_norb);
+shavitt_gen(drt_norb-1,d[drt_norb]);
+return drt_count;
+}
+
+
