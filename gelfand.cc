@@ -509,6 +509,19 @@ for(r=1; r<=n; r++) for(s=1; s<=n; s++)
 
 #if 0
 {
+int r,s,t,u;
+for(r=1; r<=n; r++) for(s=1; s<=n; s++)
+        for(t=1; t<=n; t++) for(u=1; u<=n; u++)
+	   if(r!=t&&r!=u&&s!=t&&s!=u)
+           {
+		//verify that such commutators vanish
+                cout << "commutator of " <<r<<s<<" and "<<t<<u<<": " << Ecommutator(E,r,s,t,u).norm() <<endl;
+           }
+}
+#endif
+
+#if 0
+{
 //this is a memory killer - explicitly store all two-body Ci couplings
 int r,s,t,u;
 fourindex<unsigned char,SparseMat<double> > CIcoupling2(n);
@@ -527,7 +540,7 @@ cout <<CIcoupling2;
 }
 #endif
 
-#if 1
+#if 0
 OneElInt onelint;
 fourindex<unsigned char,REAL> twoelint;
 SparseMat<REAL> hamilt(idim,idim);

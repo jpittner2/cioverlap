@@ -136,6 +136,14 @@ for(r=1; r<=n; r++) for(s=1; s<=r; s++)
 return result;
 }
 
+
+//commutator of E matrices
+inline SparseMat<REAL> Ecommutator(const Ugenerators &E, const int p, const int q, const int r, const int s)
+{
+return commutator(E(p,q),E(r,s),E.transp(p,q),E.transp(r,s));
+}
+
+
 //routine to read integrals ... the same aces2 interface like for masik's program to keep it simple
 //note, aces interface writes the fock elements, not the one-electron integrals
 //but this can be circumvented by restarting a cationic job removing all electrons
