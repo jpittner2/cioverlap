@@ -1,4 +1,7 @@
+#include "la.h"
+#include "sparsemat.h"
 #include "fourindex.h"
+#include "matexp.h"
 
 typedef double REAL;
 typedef /*signed*/ char occnum; //signed type is crucial to ensure correct processing of tests >=0 in loops
@@ -73,7 +76,7 @@ return tr?ket*(op*bra):bra*(op*ket);
 template <class T>
 inline T contract(const SparseMat<T> &op, const bool tr, const SparseMat<T> &bra, const SparseMat<T> &ket)
 {
-if(bra.nrows()!=1 && bra.ncols()!=1 || ket.nrows()!=1 && ket.ncols()!=1 ) NR::nrerror("dimension of bra or ket != 1 in contract");
+if(bra.nrows()!=1 && bra.ncols()!=1 || ket.nrows()!=1 && ket.ncols()!=1 ) laerror("dimension of bra or ket != 1 in contract");
 
 SparseMat<T> tmp(tr?op.ncols():op.nrows(),1),result(1,1); 
 
