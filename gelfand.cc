@@ -1,7 +1,3 @@
-#include "nrutil_modif.h"
-#include "sparsematrix.h"
-#include "fourindex.h"
-#include "matexp.h"
 #include "gelfand.h"
 #include "traceback.h"
 #include <sys/types.h>
@@ -21,8 +17,12 @@ NOTE3: exp(antisymetricke) = ortogonalni, ale ne kazda ortogonalni ma realny log
 zajimave je, ze real a imag cast logaritmu komutuji
 
 NOTE4 libovolnost ve fazovych faktorech musi vest na libovolnost v amplitudach, jak presne se to projevi??
+
+NOTE: pro zachovani unitarnosti jsou deexcitacni operatory zavisle na excitacnich (antisym) a tudiz
+nutne potrebujeme vyssi excitace. jedine kdyz se zbavime unitarnosti, tak je mozne vyssi excitace generovat pres deexcitacni oper.
 */
 
+//@@@naprogramovat klastrovy rozvoj CI operatoru
 //@@@stavove-specificka nooijenova hypoteza, opustit zcela unitarni transformace??? nebo jen pozadovat unitarni a jedno reseni H spravne, ostatni nediagonalizovat???
 //@@@ otestovat numericky H-expansion metodu
 //@@@napsat rutinu pro urceni vzajemne excitavanosti dvou G stavu (rozdil vah, ukazat, ze mezi 3 a vice maji E2 operatory nulove elementy, kdezto T operatory tam maji elementy obecne nenulove
@@ -45,7 +45,7 @@ istream& operator>>(istream  &s, gelfpat &g)
 {
 int i,n,t,nn;
 s>>n; 
-if(n==0) NR::nrerror("illegal dimension of gelfand pattern");
+if(n==0) laerror("illegal dimension of gelfand pattern");
 g.resize(abs(n));
 
 if(n<0) {nn= -n;}
@@ -56,6 +56,7 @@ for(i=0; i<nn; i++)
         g[i]= (occnum)t;
         }
 g.check(n<0);
+return s;
 }
 
 
@@ -70,6 +71,7 @@ for(i=n;i>0;i--)
         for(j=1;j<=i;j++) s << (int)g(j,i)  << ' ';
 	s << '\n';
         }
+return s;
 }
 
 ostream& operator<<(ostream &s, const gelfweight &x)
@@ -90,7 +92,7 @@ register int i,j;
 if(onlyfirstline)
         {
         for(i=0;i<nn-1;i++)
-                if(v[i] < v[i+1]) NR::nrerror("betweenes condition not fulfilled");
+                if(v[i] < v[i+1]) laerror("betweenes condition not fulfilled");
         }
 else
         {
@@ -98,7 +100,7 @@ else
                 {
                 for(i=1; i<j; i++)
                         if((*this)(i,j)<(*this)(i,j-1) || (*this)(i,j-1) < (*this)(i+1,j))
-                                NR::nrerror("betweenes condition not fulfilled");
+                                laerror("betweenes condition not fulfilled");
                 }
         }
 }
@@ -123,8 +125,8 @@ return(-1);
 /*calculate weights of gelfand pattern (eigenvalues of diagonal generators)*/
 void gelfpat::weight(gelfweight &w) const
 {
-if(w.size()!=nn) NR::nrerror("incompatible dimensions in gelfpat::weight");
-register int n,i,j,sh,sl;
+if(w.size()!=nn) laerror("incompatible dimensions in gelfpat::weight");
+register int i,j,sh,sl=0;
 
 for(i=nn; i>0; i--)
         {
@@ -165,8 +167,8 @@ static double a[MAXFACT+1]={1.0,1.0,2.0,6.0,24.0,120.0,720.0,5040.0,
 121645100408832000.0,
 2432902008176640000.0};
 
-if (n < 0) NR::nrerror("negative argument of factorial");
-if (n > MAXFACT) NR::nrerror("overflow in factorial");
+if (n < 0) laerror("negative argument of factorial");
+if (n > MAXFACT) laerror("overflow in factorial");
         while (ntop<n) {
                 j=ntop++;
                 a[ntop]=a[j]*ntop;
@@ -210,7 +212,7 @@ int bra;
 register int j;
 register occnum *ptr;
 
-if(i>=gwork.nrows()) NR::nrerror("i in calcelemgen must be smaller than n");
+if(i>=gwork.nrows()) laerror("i in calcelemgen must be smaller than n");
 
 
 /*increment all elements in i-th line*/
@@ -227,7 +229,7 @@ for(j=1;j<=i;j++)
 		(*ptr)++;
 		bra=gwork.find(gelfbasis,ket-1); /*ket-1: bra must be different from ket*/		
 		(*ptr)--; /*put working gelfpat into original shape*/
-		if(bra<0) NR::nrerror("algorithm error - bra not yet in basis");
+		if(bra<0) laerror("algorithm error - bra not yet in basis");
 
 		/*calculate matrix element wrto this bra vector*/
 		/*Gelem avoided and pointers used instead for more efficiency*/
@@ -487,7 +489,7 @@ int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, Spars
 int nbas;
 unsigned long recl;
 
-int f1=open("ftn33",O_RDONLY); if(f1<0) NR::nrerror("cannot open ftn33");
+int f1=open("ftn33",O_RDONLY); if(f1<0) laerror("cannot open ftn33");
 read(f1,&recl,sizeof(unsigned long));
 nbas=recl/sizeof(double);
 lseek(f1,0,SEEK_SET);
@@ -517,20 +519,20 @@ double value[blocksize];
 packedindex acesindex[blocksize];
 unsigned int npacked;
 
-int f2=open("ftn03",O_RDONLY); if(f2<0) NR::nrerror("cannot open ftn03");
+int f2=open("ftn03",O_RDONLY); if(f2<0) laerror("cannot open ftn03");
 if(twoelint) twoelint->resize(nbas);
 int jj=0;
 cout <<"two-electron integrals\n";
 do{
 read(f2,&recl,sizeof(recl));
-if(recl!=sizeof(value)+sizeof(acesindex)+sizeof(npacked)) NR::nrerror("wrong record size in ftn03");
+if(recl!=sizeof(value)+sizeof(acesindex)+sizeof(npacked)) laerror("wrong record size in ftn03");
 read(f2,&value,sizeof(value));
 read(f2,&acesindex,sizeof(acesindex));
 read(f2,&npacked,sizeof(npacked));
 read(f2,&recl,sizeof(recl));
 if(npacked) //process the integrals
 	{
-	for(int ii=0;ii<npacked; ++ii)
+	for(unsigned int ii=0;ii<npacked; ++ii)
 		{
 		cout <<++jj<<" : "<<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
 		//for (pq|rs) the indices are s,r,q,p on little endian or p,q,r,s on big endian, both are OK within permutation symmetry
@@ -700,7 +702,7 @@ OneElInt onelint;
 SparseMat<REAL> hamilt(idim,idim);
 REAL ecore;
 int nbas2=readintegrals(onelint, NULL, &hamilt, E, ecore,!onebodyonly);
-if(nbas2!=n) NR::nrerror("inconsistent integral file");
+if(nbas2!=n) laerror("inconsistent integral file");
 cout <<"Hamiltonian\n"<<hamilt;
 
 NRSMat<REAL> hdense(hamilt);
@@ -760,8 +762,8 @@ for(int i=1; i<=n; ++i) for(int j=1; j<=n; ++j)
 cout <<"two body operators\n" <<E2;
 
 //generate also arbitrary biexcitations into the trial t 
-fourindex<index4type,SparseMat<REAL> >::iterator it;
-for(it=E2.begin(); it!=E2.end(); ++it)
+fourindex<index4type,SparseMat<REAL> >::iterator it,end=E2.end();
+for(it=E2.begin(); it!=end; ++it)
 	{
 	if(fermiweight[it->index.indiv.i]>0 && fermiweight[it->index.indiv.j] ==0
 		&& fermiweight[it->index.indiv.k]>0  && fermiweight[it->index.indiv.l]==0 )
