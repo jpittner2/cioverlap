@@ -1,5 +1,8 @@
+#include "fourindex.h"
+
 typedef double REAL;
 typedef /*signed*/ char occnum; //signed type is crucial to ensure correct processing of tests >=0 in loops
+typedef unsigned char index4type;
 
 //pozdeji automaticky ukladat jen paldusova pole kdyz maxoc<=2 a mat. elementy pocitat z paldusovych poli, pokud budou dostupne
 
@@ -77,3 +80,50 @@ extern int gelfpat_gener(const gelfpat &g);
 extern SparseMat<REAL> twobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf=1,const bool normal=1);
 extern SparseMat<REAL> symtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf=1,const bool normal=1);
 
+
+//functions to get density matrices, for both dense and sparse CI vectors
+template<class vector>
+NRSMat<REAL> onedensity(const Ugenerators &E, const vector &ket)
+{
+int n,i,j;
+n=E.nrows();
+NRSMat<REAL> result(n);
+for(i=1;i<=n;++i) for(j=i;j<=n;++j) results(i,j)=contract(E(i,j),0,ket,ket);
+return result;
+}
+
+template<class vector>
+NRMat<REAL> onetrdensity(const Ugenerators &E, const vector &bra, const vector &ket)
+{
+int n,i,j;
+n=E.nrows();
+NRMat<REAL> result(n,n);
+for(i=1;i<=n;++i) for(j=1;j<=n;++j) results(i,j)=contract(E(i,j),E.transp(i,j),bra,ket);
+return result;
+}
+
+//twodensity
+template<class vector>
+fourindex<index4type,REAL> twodensity(const Ugenerators &E, const vector &ket)
+{
+int r,s,t,u;
+int n=E.nrows();
+fourindex<index4type,REAL> result(n);
+for(r=1; r<=n; r++) for(s=1; s<=r; s++)
+        for(t=1; t<=r; t++)
+           {
+           int h=t;
+           if(t==r && s<t) h=s;  /*ensure rs>=tu if r==t*/
+           for(u=1; u<=h; u++)
+                {
+		REAL tmp= contract(symtwobodyop(E,r,s,t,u),ket,ket);
+#ifdef SPARSEEPSILON
+                   if(abs(tmp)>SPARSEEPSILON) 
+#else
+		     if(tmp)
+#endif
+			result.add(r,s,t,u,tmp);
+                }
+           }
+return result;
+}
