@@ -9,7 +9,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-
+//@@@lanczos a davidson
 
 //implementation of class gelfpat methods
 
@@ -250,7 +250,7 @@ if(s==t && normal)
 		{
 		if(r<=u) m-=E(r,u);
 		}
-	else m.traxpy(-1.,E(r,u),E.transp(r,u));
+	else m.axpy(-1.,E(r,u),E.transp(r,u));
 	}
 if(onlyhalf) m.setsymmetric();//let gemm calculate only a half
 m.gemm(1.,E(r,s),E.transp(r,s)?'t':'n',E(t,u),E.transp(t,u)?'t':'n',1.);
@@ -343,7 +343,8 @@ return gelf_count;
 
 
 //read integrals from the aces2 interface and optionally build up the hamiltonian
-int readintegrals(NRMat<REAL> &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E)
+//NOTE: the user must force ACES2 to output h, not fock, by means of removing all active electrons using GUESS file
+int readintegrals(NRMat<REAL> &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore)
 {
 int nbas;
 unsigned long recl;
@@ -363,15 +364,23 @@ for(int i=0; i<nbas;++i)
 	}
 close(f1);
 
-cout <<onelint;
+//cout <<onelint;
+if(h)
+	{
+	for(int i=0; i<nbas;++i)
+		for(int j=i;j<nbas;++j)
+			h->axpy(onelint[i][j],E(i+1,j+1));
+	h->setsymmetric();
+	}
 
 //now two-electron beasts
 const int blocksize=1024;
 double value[blocksize];
-unsigned char acesindex[blocksize][sizeof(int)/sizeof(unsigned char)]; //check for 64-bit architecture
+packedindex acesindex[blocksize];
 unsigned int npacked;
 
 int f2=open("ftn03",O_RDONLY); if(f2<0) NR::nrerror("cannot open ftn03");
+if(twoelint) twoelint->resize(nbas);
 do{
 read(f2,&recl,sizeof(recl));
 if(recl!=sizeof(value)+sizeof(acesindex)+sizeof(npacked)) NR::nrerror("wrong record size in ftn03");
@@ -383,10 +392,18 @@ if(npacked) //process the integrals
 	{
 	for(int ii=0;ii<npacked; ++ii)
 		{
-		cout <<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
+		//cout <<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
+		//for (pq|rs) the indices are s,r,q,p on little endian or p,q,r,s on big endian, both are OK within permutation symmetry
+		if(twoelint) twoelint->add(acesindex[ii],value[ii]);
+		if(h) 
+			{
+			h->axpy(.5*value[ii],symtwobodyop(E,acesindex[ii][0],acesindex[ii][1],acesindex[ii][2],acesindex[ii][3]));
+			}
 		}
 	}
 } while(npacked);
+
+if(h) h->simplify();
 
 read(f2,&recl,sizeof(recl));
 read(f2,&buf[0],nbas*sizeof(double));
@@ -397,7 +414,8 @@ read(f2,&recl,sizeof(recl));
 read(f2,&energies,sizeof(energies));
 read(f2,&recl,sizeof(recl));
 
-cout << "SCF energy read "<<energies[2]<<endl;
+//cout << "Core energy read "<<energies[2]<<endl;
+ecore=energies[2];
 
 close(f2);
 return nbas;
@@ -412,11 +430,16 @@ sigtraceback(SIGABRT,1);
 sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 
+cout.setf(ios::fixed);
+    cout.precision(12);
+
+
 gelfpat g;
 cin >>g;
 
 int idim=g.irrepdim();
 int n=g.nrows();
+
 
 
 
@@ -426,12 +449,12 @@ if(idim==gdim) cout <<"generation OK, basis size = "<<idim<<"\n"; else cout <<"e
 
 
 //print basis 
-#if 1
+#if 0
 cout << "Lexicographicaly ordered Gelfand basis\n\n";
 for(int i=0;i<idim;++i) cout <<"Gelfand pattern no. " <<i<<'\n' <<gelfbasis[i] <<'\n';
 #endif
 
-#if 1
+#if 0
 //print generators
 for(int i=1;i<=g.nrows();++i) 
     for(int j=1; j<=i;++j)
@@ -486,8 +509,22 @@ cout <<CIcoupling2;
 #endif
 
 NRMat<REAL> onelint;
-int nbas2=readintegrals(onelint, NULL, NULL, E);
+fourindex<unsigned char,REAL> twoelint;
+SparseMat<REAL> hamilt(idim,idim);
+REAL ecore;
+int nbas2=readintegrals(onelint, &twoelint, &hamilt, E, ecore);
+//cout <<"Two electron integrals\n"<<twoelint;
 if(nbas2!=n) NR::nrerror("inconsistent integral file");
+cout <<"Hamiltonian\n"<<hamilt;
+
+NRSMat<REAL> hdense(hamilt);
+NRMat<REAL> v(idim,idim);
+NRVec<REAL> w(idim);
+
+diagonalize(hdense, w, &v);
+w+=ecore;
+
+cout <<"eigenvalues\n"<<w;
 
 return 0;
 }
