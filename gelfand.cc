@@ -9,13 +9,13 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+//zefektivnit symtwobody
 //@@@podivat se na exp() v gnu knihovne - chebyshev polyn?
 //@@@2-el integraly neni problem nacist do pameti, problem je hamiltonian; mozna by slo i mit ulozene couplingy a jen hamiltonian delat direct
 //@@@nejsou nejake memory leaks? valgrind, otestovat smycku s calc exponenciel a destrukci zda neroste spotreba
 //@@@ slo by pro direct metody udelat nejakou abstr. tridu applicator, ktera by se formalne pouzivala se syntaxi applicator*vector, aby slo pouzit stejny template jako pro iterativni metody s explicitne ulozenou matici
 //@@@do class fourindex dat enum na typ symetrie (no, twoel, apod.)
 //@@@iterator pro fourindex
-//@@@@@@@komutuji Epq, Ers pro p!=rs, q!=rs? ... zjednodusit symetrizovany generator - predpocitat nesymetrizovane, usetrit nasobeni
 //@@@davidson z gamess fci?, lanczos z template libr
 //@@@one-electron integraly nacist do symetricky matice s indexama od 1 (inherit )
 //@@@ nacitani integralu z gamessu
@@ -271,24 +271,35 @@ return m;
 }
 
 //and a symmetrized version thereof which can be contracted with a non-redundant list of 2-electron integrals
+//this routine is a major bottleneck in the calculation, is rather naive now
 SparseMat<REAL> symtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf,const bool normal)
 {
 int idim=E(1,1).nrows();
 SparseMat<REAL> m;
 
+//@@@@@@@here can be saved also, something like if(r==s?.5:1)*if(t==u?.5:1)(Ers+Esr)*(Etu+Eut), symetrizovane E predpocitat, one-body parts treat extra
 m=twobodyop(E,r,s,t,u,onlyhalf,normal);
 if(r!=s) m+=twobodyop(E,s,r,t,u,onlyhalf,normal);
 if(t!=u) m+=twobodyop(E,r,s,u,t,onlyhalf,normal);
 if(r!=s && t!=u) m+=twobodyop(E,s,r,u,t,onlyhalf,normal);
 
 if(!(r==t && s==u))
-        {
-	m+=twobodyop(E,t,u,r,s,onlyhalf,normal);
-        if(r!=s) m+=twobodyop(E,t,u,s,r,onlyhalf,normal);
-        if(t!=u) m+=twobodyop(E,u,t,r,s,onlyhalf,normal);
-        if(r!=s && t!=u) m+=twobodyop(E,u,t,s,r,onlyhalf,normal);
+    	{
+	if(r!=t&&r!=u&&s!=t&&s!=u) 
+		{
+		//in this case the two E's commute 
+		m.simplify();
+		m*=2.;
+		}
+	else
+   		{
+		m+=twobodyop(E,t,u,r,s,onlyhalf,normal);
+       		if(r!=s) m+=twobodyop(E,t,u,s,r,onlyhalf,normal);
+       		if(t!=u) m+=twobodyop(E,u,t,r,s,onlyhalf,normal);
+       		if(r!=s && t!=u) m+=twobodyop(E,u,t,s,r,onlyhalf,normal);
+		m.simplify();
+		}
 	}
-m.simplify();
 return m;
 }
 
@@ -540,7 +551,7 @@ cout <<CIcoupling2;
 }
 #endif
 
-#if 0
+#if 1
 OneElInt onelint;
 fourindex<unsigned char,REAL> twoelint;
 SparseMat<REAL> hamilt(idim,idim);
