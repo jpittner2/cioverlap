@@ -67,7 +67,7 @@ dm = -1; hm++;
 do
   {
   sm = (dm+hm)/2;
-  if (!(q = ((*this)!=kde[sm]))) return(sm);
+  if (!(q = ((*this)!= kde[sm]))) return(sm);
   else if (q<0) dm = sm; else hm = sm;
   }
 while (hm > dm+1);
@@ -100,8 +100,7 @@ for(i=nn; i>0; i--)
 }
 
 #define MAXFACT 170
-double ifact(n)
-int n;
+double ifact(const int n)
 {
 register int j;
 static int ntop=20;
@@ -134,7 +133,7 @@ if (n > MAXFACT) NR::nrerror("overflow in factorial");
 int gelfpat::irrepdim() const
 {
 double prod;
-int i,j,n,*p;
+int i,j,n;
 n=nn;
 NRVec<int> p(n);
 
@@ -149,10 +148,66 @@ for(j=n;j>=2;j--)
 return((int)floor(prod+0.2));
 }
 
+//calculations of generator matrix elements
 
 //recursive generation of gelfand basis
+static int gelf_count;
+static gelfpat gelfwork;
+static gelfweight *weightwork;
+static gelfpat *gelfbasis;
 
-//calculations of generator matrix elements
+
+void gelfpat_process(gelfpat &g) /*execute for each generated pattern*/
+{
+
+if(gelfbasis) gelfbasis[gelf_count] |= g; /*indexed from 0*/
+gelf_count++;
+
+cout <<"Gelfand pattern no. " <<gelf_count<<'\n';
+g.check();
+cout <<g;
+
+//calculate weight
+g.weight(weightwork);
+cout <<weightwork;
+
+cout <<'\n';
+
+//calculate generators
+
+}
+
+
+
+/* generates gelfand patterns in lexicographical order */
+void gelfgen(int i,int j)
+{
+occnum *var,h,l;
+var= &gelfwork(i,j);
+h= gelfwork(i,j+1);
+l= gelfwork(i+1,j+1);
+for(*var = h; *var >= l; (*var)--)
+        {
+        if(i<j) gelfgen(i+1,j);
+        else if(j>1) gelfgen(1,j-1);
+        else gelfpat_process(gelfwork);
+        }
+}
+
+
+
+int gelfpat_gener(const gelfpat &g)
+{
+gelfwork |= g;
+gelf_count=0;
+weightwork=new gelfweight(g.nrows());
+if(g.nrows()==1) gelfpat_process(gelfwork); else gelfgen(1,g.nrows()-1);
+delete weightwork;
+return gelf_count;
+}
+
+
+
 
 int main()
 {
@@ -161,11 +216,18 @@ sigtraceback(SIGABRT,1);
 sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 
-int n;
+gelfpat g;
+cin >>g;
 
-gelfpat test;
-cin >>test;
-cout << test;
+int idim=g.irrepdim();
+cout << "Dimension of this IR: "<<idim<<"\n\n";
+cout << "Lexicographicaly ordered Gelfand basis follows\n\n";
+
+NRVec<gelfpat> basis(idim);
+gelfbasis= basis; //implicit NRVec<T> -> T* conversion
+int gdim=gelfpat_gener(g);
+if(idim==gdim) cout <<"generation OK\n"; else cout <<"error in the generation algorithm" <<idim<<gdim<<"\n";
+
 
 return 0;
 }
