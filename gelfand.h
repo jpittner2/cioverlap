@@ -3,10 +3,13 @@ typedef /*signed*/ char occnum; //signed type is crucial to ensure correct proce
 
 //pozdeji automaticky ukladat jen paldusova pole kdyz maxoc<=2 a mat. elementy pocitat z paldusovych poli, pokud budou dostupne
 
+//indexed from 1
 class gelfweight : public NRVec<occnum> {
 public:
         gelfweight(): NRVec<occnum>() {};
         gelfweight(const int n):NRVec<occnum>(n) {};
+	inline occnum& operator[](const int i) {return v[i-1];}
+	inline const occnum& operator[](const int i) const {return v[i-1];}
 };
 extern ostream& operator<<(ostream &s, const gelfweight &x);
 
@@ -35,3 +38,12 @@ public:
 extern istream& operator>>(istream  &s, gelfpat &x);
 extern ostream& operator<<(ostream &s, const gelfpat &x);
 
+
+//define an extra class just to overload operator() to index it from 1 as is usual
+class Ugenerators : public NRSMat<SparseMat<double> > {
+public:
+	Ugenerators(): NRSMat<SparseMat<double> >() {};
+	Ugenerators(const int n): NRSMat<SparseMat<double> >(n) {};
+	inline SparseMat<double>& operator() (const int i, const int j) {if(i>j)NR::nrerror("redundant triangle of E indexed"); return v[j*(j-1)/2+i-1];}
+	inline const SparseMat<double>& operator() (const int i, const int j) const {if(i>j)NR::nrerror("redundant triangle of E indexed"); return v[j*(j-1)/2+i-1];}
+};

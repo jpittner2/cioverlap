@@ -42,7 +42,7 @@ ostream& operator<<(ostream &s, const gelfweight &x)
        int i,n;
        n=x.size();
       s << n <<'\n';
-      for(i=0;i<n;i++) s << (int)x[i] << (i==n-1 ? '\n' : ' '); //endl cannot be used in the conditional expression, since it is a function
+      for(i=1;i<=n;i++) s << (int)x[i] << (i==n ? '\n' : ' '); //endl cannot be used in the conditional expression, since it is a function
        return s;
        }
 
@@ -105,7 +105,7 @@ for(i=nn; i>0; i--)
                 sl=0;
                 for(j=1; j<i; j++) sl+= (*this)(j,i-1); //rely on inline and constant subexpression elimination by the compiler
                 }
-        w[i-1] = sh-sl;
+        w[i] = sh-sl;
         }
 
 }
@@ -159,20 +159,90 @@ for(j=n;j>=2;j--)
 return((int)floor(prod+0.2));
 }
 
-//calculations of generator matrix elements
+//calculations of elementary and non-elementary generator matrix elements
+void calcelemgen(Ugenerators &E,int i, NRVec<gelfpat> &gelfbasis,int ket,gelfpat &gwork)
+/*gwork is a current working pattern - copy of basis[ket], to avoid local malloc call, must be modified and at the end reset to its original shape */
+{
+/*Use the fact that basis is being generated in lexicographical order
+and hence the possible bra numbers are < ket number and they have been
+generated already. Possible bra means here having nonzero matrix element.
+Also we search in a lexicographically sorted array of gelfand patterns
+and hence we can search by bisection or even perhaps better. Bisection
+is implemented here.
+Cf. equation 13.50 in Spin eigenfunctions by  Pauncz for more details.*/
+
+int bra;
+register int j;
+register occnum *ptr;
+
+if(i>=gwork.nrows()) NR::nrerror("i in calcelemgen must be smaller than n");
+
+
+/*increment all elements in i-th line*/
+for(j=1;j<=i;j++)
+	{
+	ptr= &gwork(j,i);
+	/*if result is legal gelfpat calc. matrix element*/
+	if(*ptr < gwork(j,i+1) && (i==1 || j==1 || *ptr < gwork(j-1,i-1)) )
+		{
+		register int k,d,dprime,ii;
+		register double prod,denom;
+		register occnum *Gbase;
+
+		(*ptr)++;
+		bra=gwork.find(gelfbasis,ket-1); /*ket-1: bra must be different from ket*/		
+		(*ptr)--; /*put working gelfpat into original shape*/
+		if(bra<0) NR::nrerror("algorithm error - bra not yet in basis");
+
+		/*calculate matrix element wrto this bra vector*/
+		/*Gelem avoided and pointers used instead for more efficiency*/
+		denom=prod=1.0;
+		d= *ptr +i-j;
+		dprime=d+1;
+		ii=i+1;
+		Gbase= &gwork(1,ii)-1;
+		for(k=1; k<=ii; k++) prod*= (Gbase[k]+ii-k-dprime);
+		if(i>1)
+			{
+			ii=i-1;
+                	Gbase= &gwork(1,ii)-1;
+			for(k=1; k<=ii; k++) prod*= (Gbase[k]+ii-k-d);
+			}
+		Gbase= &gwork(1,i)-1;
+		for(k=1; k<=i; k++) if(k!=j) {register int p; p=Gbase[k]+i-k; denom*= ((p-d)*(p-dprime)); }
+		prod=sqrt(fabs(prod/denom));
+
+		/*save the matrix element*/
+		if(prod) E(i,i+1).add(bra,ket,prod);
+		}
+	}
+}
+
+
+
+void calcothergen(Ugenerators &E,const int n)
+{
+/*calculate other raising generators from commutation rules 13.47 in Spin eigenf.*/
+/*diagonal and elementary raising ones must have been done already*/
+int i,j;
+for(i=1; i<=n-2;i++)
+    for(j=i+1; j<n; j++)
+	E(i,j+1)= commutator(E(i,j),E(j,j+1)); /*recurrent formula, order in j loop crucial*/
+}
+
 
 //recursive generation of gelfand basis
 static int gelf_count;
 static gelfpat gelfwork;
 static gelfweight weightwork;
-static gelfpat *gelfbasis;
+static NRVec<gelfpat> gelfbasis;
+static Ugenerators E;
 
 
 void gelfpat_process(gelfpat &g) /*execute for each generated pattern*/
 {
 
 if(gelfbasis) gelfbasis[gelf_count] |= g; /*indexed from 0*/
-gelf_count++;
 
 cout <<"Gelfand pattern no. " <<gelf_count<<'\n';
 g.check();
@@ -184,8 +254,12 @@ cout <<weightwork;
 
 cout <<'\n';
 
-//calculate generators
+/*add contributions to diagonal generators; their matrices indexed from 1*/
+        for(int i=1; i<=g.nrows(); i++) if(weightwork[i]) E(i,i).add(gelf_count,gelf_count,weightwork[i]);
+        /*calculate matrices of elementar raising generators E_i,i+1*/
+        for(int i=1; i< g.nrows(); i++) calcelemgen(E,i,gelfbasis,gelf_count,g);
 
+gelf_count++;
 }
 
 
@@ -212,7 +286,12 @@ int gelfpat_gener(const gelfpat &g)
 gelfwork |= g;
 gelf_count=0;
 weightwork.resize(g.nrows());
+int n=g.nrows();
+int idim=g.irrepdim();
+gelfbasis.resize(idim);
+E.resize(n); for(int i=0; i<n*(n+1)/2; i++) E[i].resize(idim,idim);
 if(g.nrows()==1) gelfpat_process(gelfwork); else gelfgen(1,g.nrows()-1);
+calcothergen(E,g.nrows());
 return gelf_count;
 }
 
@@ -230,14 +309,21 @@ gelfpat g;
 cin >>g;
 
 int idim=g.irrepdim();
-cout << "Dimension of this IR: "<<idim<<"\n\n";
-cout << "Lexicographicaly ordered Gelfand basis follows\n\n";
+cout << "Lexicographicaly ordered Gelfand basis\n\n";
 
-NRVec<gelfpat> basis(idim);
-gelfbasis= basis; //implicit NRVec<T> -> T* conversion
+
+
+//create the basis and representation matrices of the generaters
 int gdim=gelfpat_gener(g);
 if(idim==gdim) cout <<"generation OK\n"; else cout <<"error in the generation algorithm" <<idim<<gdim<<"\n";
 
+
+
+
+//print generators
+for(int i=1;i<=g.nrows();++i) 
+    for(int j=1; j<=i;++j)
+	cout << "Generator E("<<j<<','<<i<<")\n"<<E(j,i);
 
 return 0;
 }
