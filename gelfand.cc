@@ -178,6 +178,7 @@ if (n > MAXFACT) laerror("overflow in factorial");
 #undef MAXFACT
 
 
+/*hammermesh eq 10-25, highest weight == generalized partition of r into n parts*/
 int gelfpat::irrepdim() const
 {
 double prod;
