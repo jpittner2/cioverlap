@@ -9,17 +9,19 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-//zobrazeni struktury hamiltonianu
+//@@@podivat se na exp() v gnu knihovne - chebyshev polyn?
 //@@@2-el integraly neni problem nacist do pameti, problem je hamiltonian; mozna by slo i mit ulozene couplingy a jen hamiltonian delat direct
 //@@@nejsou nejake memory leaks? valgrind, otestovat smycku s calc exponenciel a destrukci zda neroste spotreba
-//@@@lanczos a davidson
-//@@@@@@@ slo by pro direct metody udelat nejakou abstr. tridu applicator, ktera by se formalne pouzivala se syntaxi applicator*vector, aby slo pouzit stejny template jako pro iterativni metody s explicitne ulozenou matici
-//@@@nasobeni sparsevecto=sparsematrix*dense vector
+//@@@ slo by pro direct metody udelat nejakou abstr. tridu applicator, ktera by se formalne pouzivala se syntaxi applicator*vector, aby slo pouzit stejny template jako pro iterativni metody s explicitne ulozenou matici
 //@@@do class fourindex dat enum na typ symetrie (no, twoel, apod.)
-//@@@oneelint cist do nrsmat indexovane od 1 (typedef , podobne jako ugenerator)
 //@@@iterator pro fourindex
-//@@@komutuji Epq, Ers pro p!=rs, q!=rs? ... zjednodusit symetrizovany generator - predpocitat nesymetrizovane, usetrit nasobeni
+//@@@@@@@komutuji Epq, Ers pro p!=rs, q!=rs? ... zjednodusit symetrizovany generator - predpocitat nesymetrizovane, usetrit nasobeni
 //@@@davidson z gamess fci?, lanczos z template libr
+//@@@one-electron integraly nacist do symetricky matice s indexama od 1 (inherit )
+//@@@ nacitani integralu z gamessu
+//@@@ nrvec += a -= sparsemat
+//@@@nasobeni sparsevecto=sparsematrix*dense vector, dense vector+=sparsematrix*sparsevector) (gemm-type)
+//@@@direct schema - nacist integraly, aplikator H*vector postupnym nasobenim vectoru e-operatory, mezivysledek jako sparse vector, urcit nutny pocet maticovych nasobeni
 
 //implementation of class gelfpat methods
 
@@ -354,7 +356,7 @@ return gelf_count;
 
 //read integrals from the aces2 interface and optionally build up the hamiltonian
 //NOTE: the user must force ACES2 to output h, not fock, by means of removing all active electrons using GUESS file
-int readintegrals(NRMat<REAL> &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore)
+int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore)
 {
 int nbas;
 unsigned long recl;
@@ -363,13 +365,13 @@ int f1=open("ftn33",O_RDONLY); if(f1<0) NR::nrerror("cannot open ftn33");
 read(f1,&recl,sizeof(unsigned long));
 nbas=recl/sizeof(double);
 lseek(f1,0,SEEK_SET);
-onelint.resize(nbas,nbas);
+onelint.resize(nbas);
 NRVec<double> buf(nbas);
 for(int i=0; i<nbas;++i)
 	{
 	read(f1,&recl,sizeof(unsigned long));
 	read(f1,buf,nbas*sizeof(double));
-	for(int j=0; j<nbas;++j) onelint[i][j]=buf[j];
+	for(int j=0; j<nbas;++j) onelint(i+1,j+1)=buf[j];
 	read(f1,&recl,sizeof(unsigned long));
 	}
 close(f1);
@@ -377,9 +379,9 @@ close(f1);
 //cout <<onelint;
 if(h)
 	{
-	for(int i=0; i<nbas;++i)
-		for(int j=i;j<nbas;++j)
-			h->axpy(onelint[i][j],E(i+1,j+1));
+	for(int i=1; i<=nbas;++i)
+		for(int j=i;j<=nbas;++j)
+			h->axpy(onelint(i,j),E(i,j));
 	h->setsymmetric();
 	h->simplify();
 	}
@@ -525,7 +527,8 @@ cout <<CIcoupling2;
 }
 #endif
 
-NRMat<REAL> onelint;
+#if 1
+OneElInt onelint;
 fourindex<unsigned char,REAL> twoelint;
 SparseMat<REAL> hamilt(idim,idim);
 REAL ecore;
@@ -540,8 +543,8 @@ NRVec<REAL> w(idim);
 
 diagonalize(hdense, w, &v);
 w+=ecore;
-
 cout <<"eigenvalues\n"<<w;
+#endif
 
 return 0;
 }

@@ -41,6 +41,14 @@ public:
 extern istream& operator>>(istream  &s, gelfpat &x);
 extern ostream& operator<<(ostream &s, const gelfpat &x);
 
+//define an extra class for a symmetric matrix indexed from 1
+class OneElInt : public NRSMat<REAL> {
+public:
+	OneElInt(): NRSMat<REAL>() {};
+	OneElInt(const int n): NRSMat<REAL>(n) {};
+	inline const REAL& operator() (const int i, const int j) const {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
+	inline  REAL& operator() (const int i, const int j) {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
+};
 
 //define an extra class just to overload operator() to index it from 1 as is usual
 class Ugenerators : public NRSMat<SparseMat<REAL> > {
@@ -132,4 +140,4 @@ return result;
 //note, aces interface writes the fock elements, not the one-electron integrals
 //but this can be circumvented by restarting a cationic job removing all electrons
 typedef index4type packedindex[sizeof(int)/sizeof(unsigned char)]; //check for 64-bit architecture
-extern int readintegrals(NRMat<REAL> &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore);
+extern int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore);
