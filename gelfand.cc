@@ -9,6 +9,23 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+/*
+NOTE: we can have projection-like wave operator and unitary-like
+the projection can never be represented as exponential with FINITE argument,
+as only exp(-infinity) is singular.
+for truly unitary one, T will be antisymmetric, in contrast to the projection
+
+NOTE2: nejaka souvslost s tim, ze ev. BCH rozvoj terminuje pokud jsou tam jen excitacni???
+
+NOTE3: exp(antisymetricke) = ortogonalni, ale ne kazda ortogonalni ma realny logaritmus??? ... podtrida unimodularnich, ale my muzeme proste zmenit fazi jednoho eigenvectoru!
+zajimave je, ze real a imag cast logaritmu komutuji
+
+NOTE4 libovolnost ve fazovych faktorech musi vest na libovolnost v amplitudach, jak presne se to projevi??
+*/
+
+//@@@ matrix function zpet na real output, ale kontrolovat normu imaginary part
+//@@@@@@udelat traits pro maticove tridy, aby to davalo typ elementu a pouzit tento v exp, aby nebyla ambiguita - misto real koeficicientu udelat koeficienty bazoveho typu, viz kniha c++
+
 //@@@@@@@@zefektivnit symtwobody
 //@@@ zkusit najit numericky stabilni vypocet logaritmu matice jen s nasobenim
 //@@@podivat se na exp() v gnu knihovne - chebyshev polyn?
@@ -21,6 +38,8 @@
 
 //@@@@@@@ vyzkouset, zda lze log(eigenvectoru H) vyjadrit pomoci max dvoucasticovych E operatoru
 //@@@@@@ slo by najit T takove, ze by dalo spravne jen jeden eigenvalue-vector H??? (a melo ridkou matici v G bazi)
+//@@@@@@ udelat jiny maly priklad, bez symetri a dim(CI) > number of integrals
+//@@@@@udelat nejdriv test s jednocasticovym H a T
 
 //implementation of class gelfpat methods
 
@@ -563,15 +582,48 @@ if(nbas2!=n) NR::nrerror("inconsistent integral file");
 cout <<"Hamiltonian\n"<<hamilt;
 
 NRSMat<REAL> hdense(hamilt);
-NRMat<REAL> v(idim,idim);
 NRVec<REAL> w(idim);
 
-diagonalize(hdense, w, &v);
+//diagonalize the FCI hamiltonian and compute amplitudes as a matrix logarithm of its eigenvectors (adjust sign to have a real-valued ones)
+cout <<"test hamilt\n"<<hdense;
+NRMat<REAL> v(hamilt); diagonalize(v,w,1,0);
 w+=ecore;
 cout <<"eigenvalues\n"<<w;
-cout <<"eigenvectors\n"<<v;
-NRMat<REAL> t=log(v);
+cout <<"eigenvectors "<<v.getcount()<<"\n"<<v;
+double det=determinant(v);
+cout << "eigenvectors determinant = "<<det<<endl;
+if(det<0.) for(int i=0; i<v.ncols();++i) v[0][i]= - v[0][i]; //ensure real logarithm
+NRMat<REAL> t= -log(v);
 cout <<"amplitudes\n"<<t;
+NRMat<REAL> et=exp(t);
+cout <<"exp amplitudes\n"<<et;
+cerr << "test accuracy of amplitudes "<< (v.transpose()-et).norm()<<endl;
+cerr << "test antisymmetry of amplitudes "<< (t+t.transpose()).norm()<<endl;
+double tnorm=t.norm();
+cerr << "norm of amplitudes "<<tnorm<<endl;
+
+NRMat<REAL> h(hamilt);
+NRMat<REAL> hdiag=exp(-t)*h*exp(t) + ecore;
+cerr <<"error exp and diagonalization = "<<(hdiag - diagonalmatrix(w)).norm()<<endl;
+
+NRMat<REAL> hdiag2=BCHexpansion(h,t,40) + ecore;
+cerr <<"error of BCH expansion = "<<(hdiag2 - diagonalmatrix(w)).norm()<<endl;
+
+/*
+//now test whether BCH terminates when only excitation or only deexcitations operators are included in t
+NRMat<REAL> tlower=t;
+for(int i=0; i<idim;++i) for(int j=i+1; j<idim;++j) tlower[i][j]=0.;
+NRMat<REAL> tupper=t;
+for(int i=0; i<idim;++i) for(int j=0; j<i;++j) tupper[i][j]=0.;
+BCHexpansion(h,tlower,20);
+BCHexpansion(h,tupper,20);
+*/
+
+
+//now try to expand the t operator as a least squares fit into one- and two- body terms
+
+
+
 #endif
 
 return 0;
