@@ -9,7 +9,17 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+//zobrazeni struktury hamiltonianu
+//@@@2-el integraly neni problem nacist do pameti, problem je hamiltonian; mozna by slo i mit ulozene couplingy a jen hamiltonian delat direct
+//@@@nejsou nejake memory leaks? valgrind, otestovat smycku s calc exponenciel a destrukci zda neroste spotreba
 //@@@lanczos a davidson
+//@@@@@@@ slo by pro direct metody udelat nejakou abstr. tridu applicator, ktera by se formalne pouzivala se syntaxi applicator*vector, aby slo pouzit stejny template jako pro iterativni metody s explicitne ulozenou matici
+//@@@nasobeni sparsevecto=sparsematrix*dense vector
+//@@@do class fourindex dat enum na typ symetrie (no, twoel, apod.)
+//@@@oneelint cist do nrsmat indexovane od 1 (typedef , podobne jako ugenerator)
+//@@@iterator pro fourindex
+//@@@komutuji Epq, Ers pro p!=rs, q!=rs? ... zjednodusit symetrizovany generator - predpocitat nesymetrizovane, usetrit nasobeni
+//@@@davidson z gamess fci?, lanczos z template libr
 
 //implementation of class gelfpat methods
 
@@ -371,6 +381,7 @@ if(h)
 		for(int j=i;j<nbas;++j)
 			h->axpy(onelint[i][j],E(i+1,j+1));
 	h->setsymmetric();
+	h->simplify();
 	}
 
 //now two-electron beasts
@@ -381,6 +392,7 @@ unsigned int npacked;
 
 int f2=open("ftn03",O_RDONLY); if(f2<0) NR::nrerror("cannot open ftn03");
 if(twoelint) twoelint->resize(nbas);
+int jj=0;
 do{
 read(f2,&recl,sizeof(recl));
 if(recl!=sizeof(value)+sizeof(acesindex)+sizeof(npacked)) NR::nrerror("wrong record size in ftn03");
@@ -392,12 +404,14 @@ if(npacked) //process the integrals
 	{
 	for(int ii=0;ii<npacked; ++ii)
 		{
-		//cout <<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
+		cout <<++jj<<" : "<<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
 		//for (pq|rs) the indices are s,r,q,p on little endian or p,q,r,s on big endian, both are OK within permutation symmetry
 		if(twoelint) twoelint->add(acesindex[ii],value[ii]);
 		if(h) 
 			{
 			h->axpy(.5*value[ii],symtwobodyop(E,acesindex[ii][0],acesindex[ii][1],acesindex[ii][2],acesindex[ii][3]));
+			if((jj%32)==0) h->simplify(); //otherwise it grows terribly
+			cout << "size: "<<h->length()<<endl;
 			}
 		}
 	}
@@ -414,7 +428,8 @@ read(f2,&recl,sizeof(recl));
 read(f2,&energies,sizeof(energies));
 read(f2,&recl,sizeof(recl));
 
-//cout << "Core energy read "<<energies[2]<<endl;
+cout << "Core energy read "<<energies[2]<<endl;
+cout << "number of itegrals read "<<jj<<endl;
 ecore=energies[2];
 
 close(f2);
@@ -439,6 +454,8 @@ cin >>g;
 
 int idim=g.irrepdim();
 int n=g.nrows();
+
+cout << "basis dimension is "<<idim<<endl;
 
 
 
