@@ -6,12 +6,16 @@
 
 typedef index4type orbindex;
 
-typedef struct ABCdelta
+struct abcrow;
+
+struct ABCdelta
 	{
 	int a;
 	int b;
 	int c;
-	} ABCdelta;
+	const bool operator==(const ABCdelta &rhs) const
+		{return !memcmp(this,&rhs,sizeof(ABCdelta));};
+	};
 
 extern ABCdelta abcdelta[4];
 
@@ -21,8 +25,16 @@ struct abcrow
 	orbindex b;
 	orbindex c;
 	orbindex error;//compiler would pad the space anyway, use this as a bool flag
-	const abcrow operator+(const ABCdelta &d);
-        const abcrow operator-(const ABCdelta &d);
+	const abcrow operator+(const ABCdelta &d) const;
+        const abcrow operator-(const ABCdelta &d) const;
+	const ABCdelta operator-(const abcrow &rhs) const;
+	const bool operator>(const abcrow &rhs) const
+		{
+		if(a!=rhs.a) return a>rhs.a;
+		if(b!=rhs.b) return b>rhs.b;
+		if(c!=rhs.c) return c>rhs.c;
+		return 0;
+		}//might be done more efficiently
 	const bool operator==(const abcrow &rhs) const
 		{
 		return a==rhs.a && b==rhs.b && c==rhs.c; //do not care about error (efficiency?)
@@ -78,6 +90,7 @@ public:
 	~drt();
 	const int orbnum() const {return norb;}
 	struct drtentry **getlist() const {return list;}
+	const struct drtentry * operator[](const int i) const {return list[i];}
 	};
 
 extern ostream& operator<<(ostream &s, const drt &d);

@@ -1,44 +1,4 @@
 #include "gelfand.h"
-#include "traceback.h"
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <fcntl.h>
-#include <unistd.h>
-
-/*
-NOTE: we can have projection-like wave operator and unitary-like
-the projection can never be represented as exponential with FINITE argument,
-as only exp(-infinity) is singular.
-for truly unitary one, T will be antisymmetric, in contrast to the projection
-
-NOTE2: nejaka souvslost s tim, ze ev. BCH rozvoj terminuje pokud jsou tam jen excitacni???
-
-NOTE3: exp(antisymetricke) = ortogonalni, ale ne kazda ortogonalni ma realny logaritmus??? ... podtrida unimodularnich, ale my muzeme proste zmenit fazi jednoho eigenvectoru!
-zajimave je, ze real a imag cast logaritmu komutuji
-
-NOTE4 libovolnost ve fazovych faktorech musi vest na libovolnost v amplitudach, jak presne se to projevi??
-
-NOTE: pro zachovani unitarnosti jsou deexcitacni operatory zavisle na excitacnich (antisym) a tudiz
-nutne potrebujeme vyssi excitace. jedine kdyz se zbavime unitarnosti, tak je mozne vyssi excitace generovat pres deexcitacni oper.
-*/
-
-//@@@ naprogramovat detailni rozklad prostoru tenzorovych produktu podle trid ekviv orbit produktu
-//@@@naprogramovat klastrovy rozvoj CI operatoru
-//@@@stavove-specificka nooijenova hypoteza, opustit zcela unitarni transformace??? nebo jen pozadovat unitarni a jedno reseni H spravne, ostatni nediagonalizovat???
-//@@@ otestovat numericky H-expansion metodu
-//@@@napsat rutinu pro urceni vzajemne excitavanosti dvou G stavu (rozdil vah, ukazat, ze mezi 3 a vice maji E2 operatory nulove elementy, kdezto T operatory tam maji elementy obecne nenulove
-//@@@ implementovat explicitne singletove a tripletove E2 operatory, vyzkouset znovu 2-elektronovy problem, zda bude presne resitelny; ukazat ze tripletove maji nulove mat. elementy v singletove G bazi a naopak, jak to bude pro viceelektronove?
-//@@@@@@@@zefektivnit symtwobody
-//@@@ zkusit najit numericky stabilni vypocet logaritmu matice jen s nasobenim
-//@@@podivat se na exp() v gnu knihovne - chebyshev polyn?
-//@@@2-el integraly neni problem nacist do pameti, problem je hamiltonian; mozna by slo i mit ulozene couplingy a jen hamiltonian delat direct
-//@@@ slo by pro direct metody udelat nejakou abstr. tridu applicator, ktera by se formalne pouzivala se syntaxi applicator*vector, aby slo pouzit stejny template jako pro iterativni metody s explicitne ulozenou matici
-//@@@davidson z gamess fci?, lanczos z template libr
-//@@@ nacitani integralu z gamessu
-//@@@direct schema - nacist integraly, aplikator H*vector postupnym nasobenim vectoru e-operatory, mezivysledek jako sparse vector, urcit nutny pocet maticovych nasobeni
-
-//@@@@@@ slo by najit T takove, ze by dalo spravne jen jeden eigenvalue-vector H??? (a melo ridkou matici v G bazi)
-//@@@@@@ udelat jiny maly priklad, bez symetri a dim(CI) > number of integrals
 
 //implementation of class gelfpat methods
 
@@ -435,14 +395,14 @@ return result;
 static int gelf_count;
 static gelfpat gelfwork;
 static gelfweight weightwork;
-static NRVec<gelfpat> gelfbasis;
-static Ugenerators E;
+NRVec<gelfpat> *gelfbasiswork;
+Ugenerators *Ework;
 
 
 void gelfpat_process(gelfpat &g) /*execute for each generated pattern*/
 {
 
-if(gelfbasis) gelfbasis[gelf_count] |= g; /*indexed from 0*/
+if(*gelfbasiswork) (*gelfbasiswork)[gelf_count] |= g; /*indexed from 0*/
 
 // g.check(); //debug
 
@@ -450,9 +410,9 @@ if(gelfbasis) gelfbasis[gelf_count] |= g; /*indexed from 0*/
 g.weight(weightwork);
 
 /*add contributions to diagonal generators; their matrices indexed from 1*/
-        for(int i=1; i<=g.nrows(); i++) if(weightwork[i]) E(i,i).add(gelf_count,gelf_count,weightwork[i]);
+        for(int i=1; i<=g.nrows(); i++) if(weightwork[i]) (*Ework)(i,i).add(gelf_count,gelf_count,weightwork[i]);
         /*calculate matrices of elementar raising generators E_i,i+1*/
-        for(int i=1; i< g.nrows(); i++) calcelemgen(E,i,gelfbasis,gelf_count,g);
+        for(int i=1; i< g.nrows(); i++) calcelemgen(*Ework,i,*gelfbasiswork,gelf_count,g);
 
 gelf_count++;
 }
@@ -476,152 +436,23 @@ for(*var = h; *var >= l; (*var)--)
 
 
 
-int gelfpat_gener(const gelfpat &g)
+int gelfpat_gener(const gelfpat &g, NRVec<gelfpat> *gelfbasis, Ugenerators *E)
 {
 gelfwork |= g;
 gelf_count=0;
 weightwork.resize(g.nrows());
 int n=g.nrows();
 int idim=UNirrepdim(g);
-gelfbasis.resize(idim);
-E.resize(n); for(int i=0; i<n*(n+1)/2; i++) E[i].resize(idim,idim);
+gelfbasiswork=gelfbasis;
+Ework=E;
+(*gelfbasis).resize(idim);
+(*E).resize(n); for(int i=0; i<n*(n+1)/2; i++) (*E)[i].resize(idim,idim);
 if(g.nrows()==1) gelfpat_process(gelfwork); else gelfgen(1,g.nrows()-1);
-calcothergen(E,g.nrows());
+calcothergen((*E),g.nrows());
 return gelf_count;
 }
 
 
-//auxiliary routine to adjust eigenvectors to guarantee real logarithm
-//at the moment not rigorous yet
-void adjustphases(NRMat<double> &v)
-{
-int n=v.nrows();
-double det=determinant(v);
-int nchange=0;
-for(int i=0; i<n;++i) if(v[i][i]<0.)
-        {
-        cblas_dscal(n,-1.,v[i],1);
-        nchange++;
-        }
-if(det<0) nchange++;
-if(nchange&1)//still adjust to get determinant=1
-        {
-        int imin=-1; double min=1e200;
-        for(int i=0; i<n;++i)
-                if(abs(v[i][i])<min)
-                        {
-                        imin=i;
-                        min=abs(v[i][i]);
-                        }
-        cblas_dscal(n,-1.,v[imin],1);
-        }
-}
-
-
-//read integrals from the aces2 interface and optionally build up the hamiltonian
-//NOTE: the user must force ACES2 to output h, not fock, by means of removing all active electrons using GUESS file
-int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore, bool incl2el=1)
-{
-int nbas;
-unsigned long recl;
-
-int f1=open("ftn33",O_RDONLY); if(f1<0) laerror("cannot open ftn33");
-read(f1,&recl,sizeof(unsigned long));
-nbas=recl/sizeof(double);
-lseek(f1,0,SEEK_SET);
-onelint.resize(nbas);
-NRVec<double> buf(nbas);
-for(int i=0; i<nbas;++i)
-	{
-	read(f1,&recl,sizeof(unsigned long));
-	read(f1,buf,nbas*sizeof(double));
-	for(int j=0; j<nbas;++j) onelint(i+1,j+1)=buf[j];
-	read(f1,&recl,sizeof(unsigned long));
-	}
-close(f1);
-
-if(h)
-	{
-	for(int i=1; i<=nbas;++i)
-		for(int j=i;j<=nbas;++j)
-			h->axpy(onelint(i,j),E(i,j));
-	h->setsymmetric();
-	h->simplify();
-	}
-
-//now two-electron beasts
-const int blocksize=1024;
-double value[blocksize];
-packedindex acesindex[blocksize];
-unsigned int npacked;
-
-int f2=open("ftn03",O_RDONLY); if(f2<0) laerror("cannot open ftn03");
-if(twoelint) twoelint->resize(nbas);
-int jj=0;
-cout <<"two-electron integrals\n";
-do{
-read(f2,&recl,sizeof(recl));
-if(recl!=sizeof(value)+sizeof(acesindex)+sizeof(npacked)) laerror("wrong record size in ftn03");
-read(f2,&value,sizeof(value));
-read(f2,&acesindex,sizeof(acesindex));
-read(f2,&npacked,sizeof(npacked));
-read(f2,&recl,sizeof(recl));
-if(npacked) //process the integrals
-	{
-	for(unsigned int ii=0;ii<npacked; ++ii)
-		{
-		cout <<++jj<<" : "<<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
-		//for (pq|rs) the indices are s,r,q,p on little endian or p,q,r,s on big endian, both are OK within permutation symmetry
-		if(twoelint) twoelint->add(acesindex[ii],value[ii]);
-		if(h && incl2el) 
-			{
-			h->axpy(.5*value[ii],symtwobodyop(E,acesindex[ii][0],acesindex[ii][1],acesindex[ii][2],acesindex[ii][3]));
-			if((jj%32)==0) h->simplify(); //otherwise it grows terribly
-			cout << "size: "<<h->length()<<endl;
-			}
-		}
-	}
-} while(npacked);
-
-if(twoelint) twoelint->setsymmetry(twoelectronreal);
-
-if(h && incl2el) h->simplify();
-
-read(f2,&recl,sizeof(recl));
-read(f2,&buf[0],nbas*sizeof(double));
-read(f2,&recl,sizeof(recl));
-
-double energies[3];
-read(f2,&recl,sizeof(recl));
-read(f2,&energies,sizeof(energies));
-read(f2,&recl,sizeof(recl));
-
-cout << "Core energy read "<<energies[2]<<endl;
-cout << "number of itegrals read "<<jj<<endl;
-ecore=energies[2];
-
-close(f2);
-
-//tests with one-electron integrals
-cout <<"one-electron integrals\n"<<onelint;
-if(!incl2el)
-{
-NRSMat<REAL> h1(onelint);
-NRSMat<REAL> h1bak(onelint);
-NRMat<REAL> v1(nbas,nbas);
-NRVec<REAL> e1(nbas);
-diagonalize(h1,e1,&v1,0);
-adjustphases(v1);
-cout <<"diagonalized one-electron integrals\n";
-cout <<e1+energies[2];
-cout <<v1;
-NRMat<REAL> t1= -log(v1);
-cout <<"one-electron amplitudes\n"<<t1;
-cerr <<"error of one-particle exp and diagonalization "<<(exp(-t1)*h1bak*exp(t1)-diagonalmatrix(e1)).norm()<<endl;
-}
-
-return nbas;
-}
 
 
 // for generation of partitions
@@ -631,16 +462,6 @@ static int partitiontypabs;
 static Partition partit;
 static void (*partitionprocess) (int,Partition &);
 
-static int checksum;
-void partprocess(int n,Partition &p)
-{
-cout <<"Partition: " <<p;
-int srd, und;
-srd=SRirrepdim(p);
-und=UNirrepdim(p);
-cout <<" Sr dim "<<srd<<" Un dim "<<und<<endl;
-checksum+=srd*und;
-}
 
 void partgen(int remain,int pos)
 {
@@ -694,275 +515,3 @@ return(y);
 
 
 
-int main(int argc, char **argv)
-{
-sigtraceback(SIGSEGV,1);
-sigtraceback(SIGABRT,1);
-sigtraceback(SIGBUS,1);
-sigtraceback(SIGFPE,1);
-
-cout.setf(ios::fixed);
-    cout.precision(12);
-
-const bool onebodyonly=0; //INCLUDE ALSO TWO-BODY INTERACTIONS
-int nspace,Npart;
-
-if(argc == 3) 
-	{//@@@predelat na sstream
-	sscanf(argv[1],"%d",&nspace);
-	sscanf(argv[2],"%d",&Npart);
-	cout <<"Tensor space "<<nspace<<" "<<Npart<<endl;
-	checksum=0;
-	partgener(nspace,Npart,-nspace,partprocess);
-	cout <<"Total dimension "<<checksum;
-	cout <<" should be " << (Npart>0?ipow(nspace,Npart):0) <<endl;
-	exit(0);
-	}
-
-gelfpat g;
-cout << "input gelfand pattern\n";
-cin >>g;
-
-int idim=UNirrepdim(g);
-int n=g.nrows();
-
-cout << "U("<<g.orbnum()<<") irrep dimension is "<<idim<<endl;
-cout << "S("<<g.partnum()<<") irrep dimension is "<<SRirrepdim(g)<<endl;
-
-
-
-
-//create the basis and representation matrices of the generaters
-int gdim=gelfpat_gener(g);
-if(idim==gdim) cout <<"generation OK, basis size = "<<idim<<"\n"; else cout <<"error in the generation algorithm" <<idim<<gdim<<"\n";
-
-
-//print basis 
-#if 1
-cout << "Lexicographicaly ordered Gelfand basis\n\n";
-for(int i=0;i<idim;++i) 
-	{
-	cout <<"Gelfand pattern no. ";
-	cout <<i;
-	cout<<"\n";
-	cout <<gelfbasis[i];
-	cout <<"\n";
-	}
-#endif
-
-#if 1
-//print generators
-for(int i=1;i<=g.nrows();++i) 
-    for(int j=1; j<=i;++j)
-	cout << "Generator E("<<j<<','<<i<<")\n"<<E(j,i);
-#endif
-
-#if 0
-for(int i=1;i<=g.nrows();++i)
-    for(int j=1; j<=i;++j)
-        cout << "Length of Generator E("<<j<<','<<i<<")\n"<<E(j,i).length() <<'\n';
-#endif
-
-#if 0
-for(int i=1;i<=g.nrows();++i)
-    for(int j=1; j<i;++j)
-	{
-	//for i!=j exp(E) should be just 1+E+E^2/2 since e^3 is 0 for electrons
-	SparseMat<REAL> test=exp(E(j,i)) -1. -E(j,i) -E(j,i)*E(j,i)*0.5;
-	cout  << " test "<<j<<','<<i<< ": "<<test.norm()<<'\n';
-	}
-#endif
-
-#if 0
-{
-int r,s,t,u;
-for(r=1; r<=n; r++) for(s=1; s<=n; s++)
-        for(t=1; t<=n; t++) for(u=1; u<=n; u++)
-           {
-		cout << "Two-body operator " <<r<<s<<t<<u<<": "<<twobodyop(E,r,s,t,u,0);
-	   }
-}
-#endif
-
-#if 0
-{
-int r,s,t,u;
-for(r=1; r<=n; r++) for(s=1; s<=n; s++)
-        for(t=1; t<=n; t++) for(u=1; u<=n; u++)
-	   if(r!=t&&r!=u&&s!=t&&s!=u)
-           {
-		//verify that such commutators vanish
-                cout << "commutator of " <<r<<s<<" and "<<t<<u<<": " << Ecommutator(E,r,s,t,u).norm() <<endl;
-           }
-}
-#endif
-
-#if 0
-{
-//this is a memory killer - explicitly store all two-body Ci couplings
-int r,s,t,u;
-fourindex<unsigned char,SparseMat<double> > CIcoupling2(n);
-for(r=1; r<=n; r++) for(s=1; s<=r; s++)
-        for(t=1; t<=r; t++)
-           {
-           int h=t;
-           if(t==r && s<t) h=s;  /*ensure rs>=tu if r==t*/
-           for(u=1; u<=h; u++)
-                {
-		   CIcoupling2.add(r,s,t,u,symtwobodyop(E,r,s,t,u));
-		}
-	   }
-cout <<"Symmetric Two-body operator \n";
-cout <<CIcoupling2;
-}
-#endif
-
-OneElInt onelint;
-SparseMat<REAL> hamilt(idim,idim);
-REAL ecore;
-int nbas2=readintegrals(onelint, NULL, &hamilt, E, ecore,!onebodyonly);
-if(nbas2!=n) laerror("inconsistent integral file");
-cout <<"Hamiltonian\n"<<hamilt;
-
-NRSMat<REAL> hdense(hamilt);
-NRVec<REAL> w(idim);
-
-//diagonalize the FCI hamiltonian and compute T operator as a matrix logarithm of its eigenvectors (adjust sign to have a real-valued ones)
-cout <<"test hamilt\n"<<hdense;
-NRMat<REAL> v(hamilt); diagonalize(v,w,1,0);adjustphases(v);
-w+=ecore;
-cout <<"eigenvalues\n"<<w;
-cout <<"eigenvectors "<<v.getcount()<<"\n"<<v;
-NRMat<REAL> T= -log(v);
-cout <<"T operator\n"<<T;
-NRMat<REAL> eT=exp(T);
-cout <<"exp of T operator\n"<<eT;
-cerr << "test accuracy of T operator "<< (v.transpose()-eT).norm()<<endl;
-cerr << "test antisymmetry of T operator "<< (T+T.transpose()).norm()<<endl;
-double Tnorm=T.norm();
-cerr << "norm of T operator "<<Tnorm<<endl;
-
-NRMat<REAL> h(hamilt);
-NRMat<REAL> hdiag=exp(-T)*h*exp(T) + ecore;
-cerr <<"error exp and diagonalization = "<<(hdiag - diagonalmatrix(w)).norm()<<endl;
-
-NRMat<REAL> hdiag2=BCHexpansion(h,T,40) + ecore;
-cerr <<"error of BCH expansion = "<<(hdiag2 - diagonalmatrix(w)).norm()<<endl;
-
-//now test whether BCH terminates when only excitation or only deexcitations operators are included in t
-//now simply treat partially occupied as occupied ones
-int nfermi=0;
-NRMat<REAL> hnormal=h-h[nfermi][nfermi];
-gelfweight fermiweight(n);
-gelfbasis[nfermi].weight(fermiweight);
-cerr <<"weight of fermi vacuum \n"<<fermiweight;
-int nocc=0;
-for(int i=1; i<=n; ++i) if(gelfbasis[nfermi](i,n)) ++nocc;
-cerr << "number of occupied orbitals = "<<nocc<<endl;
-
-//generate arbitrary monoexcitations
-SparseMat<REAL> ttrialsparse(idim,idim);
-for(int i=1; i<=n;++i) if(fermiweight[i] >0)
-	{
-	for(int a=1; a<=n;++a) if(fermiweight[a]==0)
-		ttrialsparse += (E.transp(i,a)?E(i,a).transpose():E(i,a)) * (random()/(1.+RAND_MAX));
-	}
-cerr <<"test BCH one-body\n";
-NRMat<REAL> ttrial(ttrialsparse); 
-BCHexpansion(hnormal,ttrial,20);
-
-#if 0
-//precompute representations of all twobody operators
-fourindex<index4type,SparseMat<REAL> > E2(n);
-for(int i=1; i<=n; ++i) for(int j=1; j<=n; ++j)
-	for(int k=1; k<=n; ++k) for(int l=1; l<=n; ++l)
-		E2.add(i,j,k,l,twobodyop(E, i,j,k,l,0,1));
-
-cout <<"two body operators\n" <<E2;
-
-//generate also arbitrary biexcitations into the trial t 
-fourindex<index4type,SparseMat<REAL> >::iterator it,end=E2.end();
-for(it=E2.begin(); it!=end; ++it)
-	{
-	if(fermiweight[it->index.indiv.i]>0 && fermiweight[it->index.indiv.j] ==0
-		&& fermiweight[it->index.indiv.k]>0  && fermiweight[it->index.indiv.l]==0 )
-		ttrialsparse += it->elem * (random()/(1.+RAND_MAX));
-	}
-
-
-cerr <<"test BCH two-body\n";
-NRMat<REAL> ttrial2(ttrialsparse);
-cout <<"test trial twobody excitation operator\n"<<ttrial2;
-BCHexpansion(hnormal,ttrial2,20);
-#endif
-
-
-//now try to expand the exact t operator as a least squares fit into ANTISYMMETRIC one- and two- body terms and find the one- and two-body amplitudes
-fourindex<index4type,SparseMat<REAL> > allcouplings(n);
-if(!onebodyonly) allcouplings=allantisymtwobodyop(E,1,1);
-allcouplings+=allantisymonebodyop(E,1);
-cout <<"all antisymmetric coupling operators\n"<<allcouplings;
-int nvar=allcouplings.length();
-cerr <<"# of antisymmetric coupling operators = "<<nvar<<endl;
-cerr <<"# of independent T operator elements = "<<idim*(idim-1)/2<<endl;
-
-//now construct the normal equations for the fit and try to solve them
-//note indices in gelfand basis run from 0 to idim-1
-fourindex<index4type,SparseMat<REAL> >::iterator alpha,beta;
-
-//rhs. by a matrix x supervector product
-NRMat<REAL> t(1,nvar);
-beta=allcouplings.begin();
-for(int i=0; i<nvar;++i,++beta)
-		t[0][i]= beta->elem.dot(T);
-
-//matrix of the normal equations, matrix.matrix product with a contraction 
-//over  the  supervector index IJ of lower triangle of antisymmetric sparse matrices
-NRSMat<REAL> A(nvar);
-beta=allcouplings.begin();
-for(int i=0; i<nvar;++i,++beta)
-	{
-	alpha=allcouplings.begin();
-	for(int j=0; j<=i;++j,++alpha)
-		A(i,j) = beta->elem.dot(alpha->elem);
-	}
-
-cout <<"fit matrix \n"<<A;
-cout <<"fit rhs\n"<<t;
-
-NRMat<REAL> B(A);
-NRVec<REAL> W(nvar);
-NRMat<REAL> V(nvar,nvar);
-singular_decomposition(B,NULL,W,&V,0);
-cout <<"singular values of the fit matrix\n"<<W;
-int snonzero=0;
-for(int i=0; i<nvar; ++i) if(W[i]>SPARSEEPSILON) ++snonzero;
-cerr <<"# of nonzero singular values = "<<snonzero<<endl;
-cout <<"singular vectors of the fit matrix (rows)\n"<<V;
-
-double det;
-linear_solve(A,&t,&det);
-
-cerr <<"determinant of the normal equation is "<<det<<endl;
-cout <<"amplitudes\n";
-alpha=allcouplings.begin();
-NRMat<REAL> Tnew(0.,idim,idim); //immediatelly also reconstruct the new T operator
-for(int i=0; i<nvar;++i,++alpha)
-    if(abs(t[0][i])>SPARSEEPSILON)
-	{
-	cout << (int) alpha->index.indiv.i<<' ' << (int) alpha->index.indiv.j<<' '<< (int) alpha->index.indiv.k<<' '<< (int) alpha->index.indiv.l<<" : " << t[0][i]<<endl;
-	Tnew += alpha->elem * t[0][i] ; //dense +=sparse*scalar, make later axpy
-	}
-Tnew -= Tnew.transpose(); //we computed just onlyhalf //this construct is not efficient
-cout << "reconstructed T operator\n"<<Tnew;
-
-//verify whether the fit yields an exact solution
-cerr << "difference between ordinary and fitted T operator = "<< (T-Tnew).norm()<<endl;
-
-//use the new T operator to transform the hamiltonian all the way back for a foolproof verification
-NRMat<REAL> hdiag3=exp(-Tnew)*h*exp(Tnew) + ecore;
-cerr <<"FINAL ERROR of fit and exp and diagonalization = "<<(hdiag3 - diagonalmatrix(w)).norm()<<endl;
-
-
-return 0;
-}

@@ -10,6 +10,7 @@ for(int i=g.orbnum(); i>0; --i)
 	v[i-1].a=0; while(j<=i) if(g(j++,i)==2) ++v[i-1].a; else {j--; break;}
 	v[i-1].b=0; while(j<=i) if(g(j++,i)==1) ++v[i-1].b; else {j--; break;}
 	v[i-1].c= i-v[i-1].b-v[i-1].a;
+	v[i-1].error=0;
 	}
 }
 
@@ -55,7 +56,7 @@ return s;
 
 ABCdelta abcdelta[4]={{0,0,1},{0,1,0},{1,-1,1},{1,0,0}};
 
-const abcrow abcrow::operator+(const ABCdelta &d)
+const abcrow abcrow::operator+(const ABCdelta &d) const
                 {
                 abcrow r;
                 if(d.b+b>=0)
@@ -70,7 +71,8 @@ const abcrow abcrow::operator+(const ABCdelta &d)
                 return r;
                 }
 
-const abcrow abcrow::operator-(const ABCdelta &d)
+
+const abcrow abcrow::operator-(const ABCdelta &d) const
                 {
                 abcrow r;
                 int t;
@@ -81,11 +83,20 @@ const abcrow abcrow::operator-(const ABCdelta &d)
                 return r;
                 };
 
+const ABCdelta abcrow::operator-(const abcrow &rhs) const
+{
+ABCdelta r;
+r.a=a;
+r.b=b;
+r.c=c;
+r.a-=rhs.a;
+r.b-=rhs.b;
+r.c-=rhs.c;
+return r;
+}
 
-//very straightforward search
-//if high perf search was an issue, AFTER generation of the drt its levels
-//might be indexed by array of pointers and sorted and subsequent searches
-//done by bisections
+
+//linear search, bisection would be possible if needed
 
 drtentry *findabc(const abcrow &abc, drtentry *list)
 {
@@ -97,6 +108,29 @@ while(p)
 	p= p->next;
 	}
 return p;
+}
+
+
+//insert into the list on a lexicographic position
+drtentry *insertabc(const abcrow &abc, drtentry **list)
+{
+drtentry *n,*p,*last;
+last=p= *list;
+while(p)
+        {
+        if(abc == p->abc) return p;
+	if(abc > p->abc) break;
+	last=p;
+        p= p->next;
+        }
+n=new drtentry(abc);
+if(*list == NULL) *list=n;
+else //insert into the list
+	{
+	last->next=n;
+	n->next=p; //might be NULL
+	}
+return n;
 }
 
 
@@ -119,16 +153,10 @@ for(int i=norb-1; i>=0; --i)
 			abcrow tmp= source->abc - abcdelta[step];
 			if(!tmp.error)
 				{
-				drtentry *exists=findabc(tmp,list[i]);
-				if(!exists)
-					{
-					exists=new drtentry(tmp);
-					exists->next=list[i];
-					list[i]=exists;
-					}
-				//in any case, setup the chaining pointers	
-				exists->upchain[step]=source;
-				source->downchain[step]=exists;
+				drtentry *currpos;
+				currpos=insertabc(tmp,list+i);
+				currpos->upchain[step]=source;
+				source->downchain[step]=currpos;
 				}
 			}
 		source = source->next;
@@ -175,24 +203,41 @@ return s;
 
 //transformation between paldus array and path in shavitt graph (drt)
 //actually we do not need DRT in principle, but let's follow pointers instead of adding numbers
-paldustab::paldustab(const shavittpath &s, const drt &d)
+paldustab::paldustab(const shavittpath &s, const drt &d) : NRVec<abcrow>(d.orbnum())
 {
-}
-
-
-shavittpath::shavittpath(const paldustab &p) : NRVec<stepnumber>(p.numorb())
-{
-for(i=nn-1; i>=0; --i)
+if(nn != s.size()) laerror("incompatible DRT and Shavitt path");
+const drtentry *p=d[nn];
+v[nn-1] = p->abc;
+for(int i=nn-1; i>0; --i)
 	{
-	v[i]
+	p= p->downchain[s[i]];
+	v[i-1] = p->abc;
 	}
 }
 
-ostream& operator<<(ostream &s, const shavittpath &s)
+
+shavittpath::shavittpath(const paldustab &p) : NRVec<stepnumber>(p.orbnum())
 {
-for(int i=s.size()-1; i>=0; --i)  s<< '0'+s[i];
-s<<"\n";
-return s;
+abcrow zero;
+zero.a=zero.b=zero.c=0;
+for(int i=nn; i>0; --i)
+	{
+	ABCdelta d;
+	int k;
+	d= p[i] - (i>1? p[i-1] : zero);
+	for(k=0; k<4; ++k)  if(d == abcdelta[k]) goto found;
+	laerror("illegal paldus table");
+	found:
+	v[i-1]=k;
+	}
+}
+
+ostream& operator<<(ostream &o, const shavittpath &s)
+{
+for(int i=s.size()-1; i>=0; --i)  o<< (char) ('0'+s[i]);
+o<<"\n";
+return o;
 }
 
 
+//@@@ vsechny cesty v lex drt - jiny zpusob gelf. baze!

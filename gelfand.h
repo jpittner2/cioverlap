@@ -1,3 +1,5 @@
+#ifndef _GELFAND_H_
+#define _GELFAND_H_
 #include "la.h"
 #include "sparsemat.h"
 #include "fourindex.h"
@@ -5,7 +7,7 @@
 
 typedef double REAL;
 typedef /*signed*/ char occnum; //signed type is crucial to ensure correct processing of tests >=0 in loops
-typedef unsigned char index4type;
+typedef unsigned char index4type; //must be able to hold up to number of orbitals ... possibly enlarge to unsigned short
 
 //pozdeji automaticky ukladat jen paldusova pole kdyz maxoc<=2 a mat. elementy pocitat z paldusovych poli, pokud budou dostupne
 
@@ -40,7 +42,6 @@ public:
 	inline bool operator>(const gelfpat &rhs) const {return memcmp(v+nn,rhs.v+nn,sizeof(occnum)*nn*(nn-1)/2)>0;}
 	int find(const gelfpat *basis, int bassize) const;
 	void weight(gelfweight &w) const; //calculate its weight
-	//@@@konverze weyl tabl, paldus array
 };
 extern istream& operator>>(istream  &s, gelfpat &x);
 extern ostream& operator<<(ostream &s, const gelfpat &x);
@@ -169,8 +170,11 @@ return commutator(E(p,q),E(r,s),E.transp(p,q),E.transp(r,s));
 }
 
 
-//routine to read integrals ... the same aces2 interface like for masik's program to keep it simple
-//note, aces interface writes the fock elements, not the one-electron integrals
-//but this can be circumvented by restarting a cationic job removing all electrons
-typedef index4type packedindex[sizeof(int)/sizeof(unsigned char)]; //check for 64-bit architecture
-extern int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore);
+//generation of gelfand basis
+extern int gelfpat_gener(const gelfpat &g, NRVec<gelfpat> *gelfbasis, Ugenerators *E);
+
+//generation of partitions
+extern int partgener(int size,int n,int typ,void (*process) (int,Partition &));
+
+
+#endif
