@@ -22,6 +22,7 @@ NOTE: pro zachovani unitarnosti jsou deexcitacni operatory zavisle na excitacnic
 nutne potrebujeme vyssi excitace. jedine kdyz se zbavime unitarnosti, tak je mozne vyssi excitace generovat pres deexcitacni oper.
 */
 
+//@@@ naprogramovat detailni rozklad prostoru tenzorovych produktu podle trid ekviv orbit produktu
 //@@@naprogramovat klastrovy rozvoj CI operatoru
 //@@@stavove-specificka nooijenova hypoteza, opustit zcela unitarni transformace??? nebo jen pozadovat unitarni a jedno reseni H spravne, ostatni nediagonalizovat???
 //@@@ otestovat numericky H-expansion metodu
