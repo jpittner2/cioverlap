@@ -58,6 +58,97 @@ else
         }
 }
 
+int gelfpat::find(const gelfpat *kde,int hm) const /*returns -1 or index of found gelfpat, array kde must be in lexicographic order*/                 
+{
+register int dm,sm;
+register int q;
+
+dm = -1; hm++;
+do
+  {
+  sm = (dm+hm)/2;
+  if (!(q = ((*this)!=kde[sm]))) return(sm);
+  else if (q<0) dm = sm; else hm = sm;
+  }
+while (hm > dm+1);
+return(-1);
+}
+
+/*calculate weights of gelfand pattern (eigenvalues of diagonal generators)*/
+void gelfpat::weight(gelfweight *w) const
+{
+if(w->size()!=nn) NR::nrerror("incompatible dimensions in gelfpat::weight");
+register int n,i,j,sh,sl;
+
+for(i=nn; i>0; i--)
+        {
+        if(i==nn)
+                {
+                sh=0;
+                for(j=1;j<=i;j++) sh+= (*this)(j,i);//rely on inline and constant subexpression elimination by the compiler
+                }
+        else sh=sl;
+        if(i==1) sl=0;
+        else
+                {
+                sl=0;
+                for(j=1; j<i; j++) sl+= (*this)(j,i-1); //rely on inline and constant subexpression elimination by the compiler
+                }
+        w[i] = sh-sl;
+        }
+
+}
+
+#define MAXFACT 170
+double ifact(n)
+int n;
+{
+register int j;
+static int ntop=20;
+static double a[MAXFACT+1]={1.0,1.0,2.0,6.0,24.0,120.0,720.0,5040.0,
+40320.0,
+362880.0,
+3628800.0,
+39916800.0,
+479001600.0,
+6227020800.0,
+87178291200.0,
+1307674368000.0,
+20922789888000.0,
+355687428096000.0,
+6402373705728000.0,
+121645100408832000.0,
+2432902008176640000.0};
+
+if (n < 0) NR::nrerror("negative argument of factorial");
+if (n > MAXFACT) NR::nrerror("overflow in factorial");
+        while (ntop<n) {
+                j=ntop++;
+                a[ntop]=a[j]*ntop;
+                }
+        return a[n];
+}
+#undef MAXFACT
+
+
+int gelfpat::irrepdim() const
+{
+double prod;
+int i,j,n,*p;
+n=nn;
+NRVec<int> p(n);
+
+for(i=1;i<=n;i++) p[i-1]= (*this)(i,n)+n-i;
+prod=1.;
+for(j=n;j>=2;j--)
+        {
+        for(i=1;i<j;i++) prod*= (p[i-1]-p[j-1]);
+        prod /= ifact(j-1);
+        }
+
+return((int)floor(prod+0.2));
+}
+
 
 //recursive generation of gelfand basis
 
@@ -74,10 +165,7 @@ int n;
 
 gelfpat test;
 cin >>test;
-gelfpat test2;
-test2=test;
-test2.copyonwrite();
-cout << test2;
+cout << test;
 
 return 0;
 }
