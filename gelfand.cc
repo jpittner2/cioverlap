@@ -812,12 +812,12 @@ cout <<"fit rhs\n"<<t;
 NRMat<REAL> B(A);
 NRVec<REAL> W(nvar);
 NRMat<REAL> V(nvar,nvar);
-singular_decomposition(B,NULL,W,&V);
+singular_decomposition(B,NULL,W,&V,0);
 cout <<"singular values of the fit matrix\n"<<W;
 int snonzero=0;
 for(int i=0; i<nvar; ++i) if(W[i]>SPARSEEPSILON) ++snonzero;
 cerr <<"# of nonzero singular values = "<<snonzero<<endl;
-cout <<"singular vectors of the fit matrix\n"<<V;
+cout <<"singular vectors of the fit matrix (rows)\n"<<V;
 
 double det;
 linear_solve(A,&t,&det);
