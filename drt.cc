@@ -1,5 +1,6 @@
 #include "drt.h"
 #include <ext/hash_map>
+#include "bitvector.h"
 using namespace __gnu_cxx; //needed for the gnu extensions to stl
 
 Partition::Partition(const abcrow &abc) : NRVec<int>(0,abc.a+abc.b+abc.c)
@@ -320,7 +321,7 @@ return s;
 //paths will be in gelfand lexicografic order provided the DRT has been ordered on each level
 
 static shavittpath workpath;
-static int drt_count;
+static lexindex drt_count;
 static void (*drt_process)(const shavittpath &);
 static int drt_norb;
 void shavitt_gen(const int level, const drtentry *vertex)
@@ -340,7 +341,7 @@ for(int i=0; i<4; ++i)
         }
 }
 
-int shavitt_gener(const drt &d, NRVec<shavittpath> *drtbasis, void (*process)(const shavittpath &))
+lexindex shavitt_gener(const drt &d, void (*process)(const shavittpath &))
 { 
 drt_count=0;
 drt_norb=d.orbnum();
@@ -353,24 +354,29 @@ return drt_count;
 
 
 
+
+static shavittpath workpath2;
 static const shavittpath *shavitt_p0;
 static std::list<shavittpath> *shavitt_list;
+static lexindex drt_count2;
+static int drt_norb2;
+
 void shavitt_gen_same(const int level, const drtentry *vertex)
 {
 if(level<0)
         {
-	++drt_count;
-	shavitt_list->push_front(workpath);
-	workpath.copyonwrite();
+	++drt_count2;
+	shavitt_list->push_front(workpath2);
+	workpath2.copyonwrite();
         return;
         }
-stepnumber t=(*shavitt_p0)[drt_norb-1-level];
+stepnumber t=(*shavitt_p0)[drt_norb2-1-level];
 if(t==1 || t==2) //try all possibilities
     {
     for(int i=1; i<3; ++i)
     	if(vertex->downchain[i])
         	{
-        	workpath[drt_norb-1-level]=i;
+        	workpath2[drt_norb2-1-level]=i;
         	shavitt_gen_same(level-1,vertex->downchain[i]);
         	} 
     }
@@ -378,7 +384,7 @@ else //follow the same edge as in original path
     {
     if(vertex->downchain[t])
 	{
-	workpath[drt_norb-1-level]=t;
+	workpath2[drt_norb2-1-level]=t;
 	shavitt_gen_same(level-1,vertex->downchain[t]);
 	}
     }
@@ -392,13 +398,13 @@ int spinfunctions(std::list<shavittpath> &list, const shavittpath &p, const drt 
 {
 if(p.orbnum()!=d.orbnum()) laerror("incompatible shavittpath and drt");
 shavitt_list= &list;
-drt_count=0;
-drt_norb=d.orbnum();
-workpath.resize(drt_norb);
+drt_count2=0;
+drt_norb2=d.orbnum();
+workpath2.resize(drt_norb2);
 shavitt_p0= &p;
-shavitt_gen_same(drt_norb-1,d[drt_norb]);
-workpath.resize(0);
-return drt_count;
+shavitt_gen_same(drt_norb2-1,d[drt_norb2]);
+workpath2.resize(0);
+return drt_count2;
 }
 
 
@@ -622,6 +628,70 @@ for(int i=0; ii!=list.end(); ++ii,++i)
 return trafo;
 }
 
+static SparseMat<double> CItr;
+static bitvector CItrafo_done;
+static const drt *CIdrt;
+int slaterfile;
+
+static void shavitt_CItrafo(const shavittpath &p)
+{
+cout << "path: "<<p.index(*CIdrt)<<": " <<p <<endl;
+if(CItrafo_done[p.index(*CIdrt)]) return;
+
+//generate all spin adapted functions with the same weight
+typedef std::list<shavittpath> SAFS;
+SAFS safs;
+spinfunctions(safs,p,*CIdrt);
+
+//generate all slaters
+NRVec<slaterdet> slaters=slaterdets(p,CIdrt->electrons(),CIdrt->spin2());
+
+//calculate the block of the trafo matrix
+NRMat<double> trafo=safs_slater(safs,*CIdrt,slaters);
+
+//build incrementally the transformation matrix
+//essentially direct sum, but scattered in right index back to original lex. indices in gelfand basis
+int n0=CItr.nrows();
+CItr.incsize(trafo.nrows(),0);
+double tmp;
+SAFS::iterator ptr=safs.begin();
+for(SPMatindex j=0; j<(SPMatindex)trafo.ncols(); ++j, ++ptr)
+	{
+	lexindex ind=ptr->index(*CIdrt);
+	CItrafo_done.set(ind);//delete from list to be done
+	for(SPMatindex i=0; i<(SPMatindex)trafo.nrows(); ++i)
+		if((tmp=trafo(i,j))!=0.) CItr.add(n0+i,ind,tmp);
+	}
+
+//append the slater list into the file
+for(int i=0; i<slaters.size(); ++i) slaters[i].put(slaterfile,0);
+}
+
 
 //generation of whole CI vector trafo matrix and slater list
-//@@@
+const SparseMat<double> CItrafo(const int slatlistfile, const drt &d)
+{
+const lexindex cisize=d.cisize();
+CItrafo_done.resize(cisize);
+CItrafo_done.clear();
+CItr.resize(0,cisize);
+CIdrt=&d;
+
+slaterfile=slatlistfile;
+
+if(cisize!= shavitt_gener(d,shavitt_CItrafo)) laerror("CItrafo algorithm error or inconsistent drt data");
+
+if(CItr.ncols()!=(SPMatindex)cisize) laerror("CItrafo algorithm error");
+
+return CItr;
+}
+
+extern ostream & operator<<(ostream &s, const slaterdet&x)
+{
+  int i, n;
+
+  n = x.size();
+  for(i=0; i<n; i++) s << x[i] << (i == n-1 ? '\n' : ' ');
+  return s;
+}
+
