@@ -23,23 +23,21 @@ zajimave je, ze real a imag cast logaritmu komutuji
 NOTE4 libovolnost ve fazovych faktorech musi vest na libovolnost v amplitudach, jak presne se to projevi??
 */
 
-//@@@@@@@@normalni rovnice sestavit a resit explicitne s hustymi maticemi (nejprve)
-//@@@@@@@@ udelat pro 1 a 2 casticovy, pak pridat do H 3-casticovy a ukazat, ze fit s 2-castic. neni presny!!!, podobne pro H-2cast fit s 1-castic neni presny
-
+//@@@stavove-specificka nooijenova hypoteza, opustit zcela unitarni transformace??? nebo jen pozadovat unitarni a jedno reseni H spravne, ostatni nediagonalizovat???
+//@@@ otestovat numericky H-expansion metodu
+//@@@napsat rutinu pro urceni vzajemne excitavanosti dvou G stavu (rozdil vah, ukazat, ze mezi 3 a vice maji E2 operatory nulove elementy, kdezto T operatory tam maji elementy obecne nenulove
+//@@@ implementovat explicitne singletove a tripletove E2 operatory, vyzkouset znovu 2-elektronovy problem, zda bude presne resitelny; ukazat ze tripletove maji nulove mat. elementy v singletove G bazi a naopak, jak to bude pro viceelektronove?
 //@@@@@@@@zefektivnit symtwobody
 //@@@ zkusit najit numericky stabilni vypocet logaritmu matice jen s nasobenim
 //@@@podivat se na exp() v gnu knihovne - chebyshev polyn?
 //@@@2-el integraly neni problem nacist do pameti, problem je hamiltonian; mozna by slo i mit ulozene couplingy a jen hamiltonian delat direct
-//@@@nejsou nejake memory leaks? valgrind, otestovat smycku s calc exponenciel a destrukci zda neroste spotreba
 //@@@ slo by pro direct metody udelat nejakou abstr. tridu applicator, ktera by se formalne pouzivala se syntaxi applicator*vector, aby slo pouzit stejny template jako pro iterativni metody s explicitne ulozenou matici
 //@@@davidson z gamess fci?, lanczos z template libr
 //@@@ nacitani integralu z gamessu
 //@@@direct schema - nacist integraly, aplikator H*vector postupnym nasobenim vectoru e-operatory, mezivysledek jako sparse vector, urcit nutny pocet maticovych nasobeni
 
-//@@@@@@@ vyzkouset, zda lze log(eigenvectoru H) vyjadrit pomoci max dvoucasticovych E operatoru
 //@@@@@@ slo by najit T takove, ze by dalo spravne jen jeden eigenvalue-vector H??? (a melo ridkou matici v G bazi)
 //@@@@@@ udelat jiny maly priklad, bez symetri a dim(CI) > number of integrals
-//@@@@@udelat nejdriv test s jednocasticovym H a T
 
 //implementation of class gelfpat methods
 
@@ -370,7 +368,6 @@ for(int i=1; i<=n; ++i)
     for(int j=i+1; j<=n; ++j)
 	{
 	result.add(i,j,i,j,antisymtwobodyop(E,i,j,i,j,onlyhalf,normal));
-	result.add(i,j,j,i,antisymtwobodyop(E,i,j,j,i,onlyhalf,normal));
 	result.add(i,j,j,j,antisymtwobodyop(E,i,j,j,j,onlyhalf,normal));
 	result.add(j,i,i,i,antisymtwobodyop(E,j,i,i,i,onlyhalf,normal));
 	for(int k=1; k<=n; ++k)	
@@ -456,6 +453,33 @@ return gelf_count;
 }
 
 
+//auxiliary routine to adjust eigenvectors to guarantee real logarithm
+//at the moment not rigorous yet
+void adjustphases(NRMat<double> &v)
+{
+int n=v.nrows();
+double det=determinant(v);
+int nchange=0;
+for(int i=0; i<n;++i) if(v[i][i]<0.)
+        {
+        cblas_dscal(n,-1.,v[i],1);
+        nchange++;
+        }
+if(det<0) nchange++;
+if(nchange&1)//still adjust to get determinant=1
+        {
+        int imin=-1; double min=1e200;
+        for(int i=0; i<n;++i)
+                if(abs(v[i][i])<min)
+                        {
+                        imin=i;
+                        min=abs(v[i][i]);
+                        }
+        cblas_dscal(n,-1.,v[imin],1);
+        }
+}
+
+
 //read integrals from the aces2 interface and optionally build up the hamiltonian
 //NOTE: the user must force ACES2 to output h, not fock, by means of removing all active electrons using GUESS file
 int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore, bool incl2el=1)
@@ -478,7 +502,6 @@ for(int i=0; i<nbas;++i)
 	}
 close(f1);
 
-//cout <<onelint;
 if(h)
 	{
 	for(int i=1; i<=nbas;++i)
@@ -497,6 +520,7 @@ unsigned int npacked;
 int f2=open("ftn03",O_RDONLY); if(f2<0) NR::nrerror("cannot open ftn03");
 if(twoelint) twoelint->resize(nbas);
 int jj=0;
+cout <<"two-electron integrals\n";
 do{
 read(f2,&recl,sizeof(recl));
 if(recl!=sizeof(value)+sizeof(acesindex)+sizeof(npacked)) NR::nrerror("wrong record size in ftn03");
@@ -539,8 +563,28 @@ cout << "number of itegrals read "<<jj<<endl;
 ecore=energies[2];
 
 close(f2);
+
+//tests with one-electron integrals
+cout <<"one-electron integrals\n"<<onelint;
+if(!incl2el)
+{
+NRSMat<REAL> h1(onelint);
+NRSMat<REAL> h1bak(onelint);
+NRMat<REAL> v1(nbas,nbas);
+NRVec<REAL> e1(nbas);
+diagonalize(h1,e1,&v1,0);
+adjustphases(v1);
+cout <<"diagonalized one-electron integrals\n";
+cout <<e1+energies[2];
+cout <<v1;
+NRMat<REAL> t1= -log(v1);
+cout <<"one-electron amplitudes\n"<<t1;
+cerr <<"error of one-particle exp and diagonalization "<<(exp(-t1)*h1bak*exp(t1)-diagonalmatrix(e1)).norm()<<endl;
+}
+
 return nbas;
 }
+
 
 
 
@@ -554,6 +598,7 @@ sigtraceback(SIGFPE,1);
 cout.setf(ios::fixed);
     cout.precision(12);
 
+const bool onebodyonly=0; //INCLUDE ALSO TWO-BODY INTERACTIONS
 
 gelfpat g;
 cin >>g;
@@ -654,7 +699,7 @@ cout <<CIcoupling2;
 OneElInt onelint;
 SparseMat<REAL> hamilt(idim,idim);
 REAL ecore;
-int nbas2=readintegrals(onelint, NULL, &hamilt, E, ecore,1);
+int nbas2=readintegrals(onelint, NULL, &hamilt, E, ecore,!onebodyonly);
 if(nbas2!=n) NR::nrerror("inconsistent integral file");
 cout <<"Hamiltonian\n"<<hamilt;
 
@@ -663,13 +708,10 @@ NRVec<REAL> w(idim);
 
 //diagonalize the FCI hamiltonian and compute T operator as a matrix logarithm of its eigenvectors (adjust sign to have a real-valued ones)
 cout <<"test hamilt\n"<<hdense;
-NRMat<REAL> v(hamilt); diagonalize(v,w,1,0);
+NRMat<REAL> v(hamilt); diagonalize(v,w,1,0);adjustphases(v);
 w+=ecore;
 cout <<"eigenvalues\n"<<w;
 cout <<"eigenvectors "<<v.getcount()<<"\n"<<v;
-double det=determinant(v);
-cout << "eigenvectors determinant = "<<det<<endl;
-if(det<0.) for(int i=0; i<v.ncols();++i) v[0][i]= - v[0][i]; //ensure real logarithm
 NRMat<REAL> T= -log(v);
 cout <<"T operator\n"<<T;
 NRMat<REAL> eT=exp(T);
@@ -735,8 +777,8 @@ BCHexpansion(hnormal,ttrial2,20);
 
 
 //now try to expand the exact t operator as a least squares fit into ANTISYMMETRIC one- and two- body terms and find the one- and two-body amplitudes
-fourindex<index4type,SparseMat<REAL> > allcouplings;
-allcouplings=allantisymtwobodyop(E,1,1);
+fourindex<index4type,SparseMat<REAL> > allcouplings(n);
+if(!onebodyonly) allcouplings=allantisymtwobodyop(E,1,1);
 allcouplings+=allantisymonebodyop(E,1);
 cout <<"all antisymmetric coupling operators\n"<<allcouplings;
 int nvar=allcouplings.length();
@@ -767,24 +809,38 @@ for(int i=0; i<nvar;++i,++beta)
 cout <<"fit matrix \n"<<A;
 cout <<"fit rhs\n"<<t;
 
-//NRMat<REAL> B(A);
-//NRVec<REAL> W(nvar);
-//singular_decomposition(B,NULL,W,NULL);
-//cout <<"singular values\n"<<W;
+NRMat<REAL> B(A);
+NRVec<REAL> W(nvar);
+NRMat<REAL> V(nvar,nvar);
+singular_decomposition(B,NULL,W,&V);
+cout <<"singular values of the fit matrix\n"<<W;
+int snonzero=0;
+for(int i=0; i<nvar; ++i) if(W[i]>SPARSEEPSILON) ++snonzero;
+cerr <<"# of nonzero singular values = "<<snonzero<<endl;
+cout <<"singular vectors of the fit matrix\n"<<V;
 
+double det;
 linear_solve(A,&t,&det);
 
 cerr <<"determinant of the normal equation is "<<det<<endl;
 cout <<"amplitudes\n";
 alpha=allcouplings.begin();
+NRMat<REAL> Tnew(0.,idim,idim); //immediatelly also reconstruct the new T operator
 for(int i=0; i<nvar;++i,++alpha)
+    if(abs(t[0][i])>SPARSEEPSILON)
 	{
-	cout << (int) alpha->index.indiv.i << (int) alpha->index.indiv.j<< (int) alpha->index.indiv.k<< (int) alpha->index.indiv.l << t[0][i]<<endl;
+	cout << (int) alpha->index.indiv.i<<' ' << (int) alpha->index.indiv.j<<' '<< (int) alpha->index.indiv.k<<' '<< (int) alpha->index.indiv.l<<" : " << t[0][i]<<endl;
+	Tnew += alpha->elem * t[0][i] ; //dense +=sparse*scalar, make later axpy
 	}
+Tnew -= Tnew.transpose(); //we computed just onlyhalf //this construct is not efficient
+cout << "reconstructed T operator\n"<<Tnew;
 
 //verify whether the fit yields an exact solution
+cerr << "difference between ordinary and fitted T operator = "<< (T-Tnew).norm()<<endl;
 
-//use the amplitudes to transform the hamiltonian all the way back for a definitive verification
+//use the new T operator to transform the hamiltonian all the way back for a foolproof verification
+NRMat<REAL> hdiag3=exp(-Tnew)*h*exp(Tnew) + ecore;
+cerr <<"FINAL ERROR of fit and exp and diagonalization = "<<(hdiag3 - diagonalmatrix(w)).norm()<<endl;
 
 
 return 0;
