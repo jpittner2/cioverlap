@@ -138,7 +138,8 @@ extern int shavitt_gener(const drt &d, NRVec<shavittpath> *drtbasis, void (*proc
 
 //conversion of a CI vector from the drt==gelfand basis to slater determinants
 
-typedef int spinorbindex; // - sign == beta, shourt would suffice, but no huge arrays of that will be stored
+typedef short spinorbindex; // - sign == beta, char would limit to 128 orbitals
+
 class slaterdet : public NRVec<spinorbindex>
 	{
 public:
@@ -154,5 +155,10 @@ extern const NRMat<unsigned char> alphabeta(const int nsingles,const int nalpha)
 
 extern NRVec<slaterdet> slaterdets(const shavittpath &p, const int nelectrons, const int spin2);
 
+//generate dense little matrix of transformations from safs to dets for a fixed weight
+//@@@implement the import of the columbus truncated-CI drt
+//to make it independent on our little fci
+
+//generate sparse matrix for the whole CI vector trafo and the basis of slater dets
 
 #endif

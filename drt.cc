@@ -1,4 +1,6 @@
 #include "drt.h"
+#include <ext/hash_map>
+using namespace __gnu_cxx; //needed for the gnu extensions to stl
 
 Partition::Partition(const abcrow &abc) : NRVec<int>(0,abc.a+abc.b+abc.c)
 {int i= -1; 
@@ -452,7 +454,6 @@ static unsigned char *abwork;
 
 void abgener(const int nbeta, const int rightmost)
 {
-if(rightmost<0) return;
 if(nbeta==0)
 	{
 	memcpy(&(*abmatrix)(abindex++,0), abwork, abnsingles*sizeof(unsigned char));
@@ -466,16 +467,41 @@ for(int p=rightmost; p>=nbeta-1; --p)
 	}
 }
 
+//cache results in a hash table
+struct ABKEY
+	{
+	orbindex nsingles;
+	orbindex nalpha;
+	const bool operator==(const ABKEY &rhs) const {return !memcmp(this,&rhs,sizeof(ABKEY));};
+	} abkey;
+
+typedef union {ABKEY key; size_t t;} KEY;
+
+struct myhash {
+  size_t operator()(ABKEY x) const {KEY key; key.t=0; key.key=x; return key.t; }
+};
+
+typedef hash_map<ABKEY,NRMat<unsigned char>,myhash > ABHASH;
+static ABHASH abhash;
+
 const NRMat<unsigned char> alphabeta(const int nsingles,const int nalpha)
 {
+abkey.nsingles=nsingles;
+abkey.nalpha=nalpha;
+ABHASH::iterator f=abhash.find(abkey);
+if(f != abhash.end()) return f->second;
+//cout <<"GENERATE "<<nsingles<<' '<<nalpha<<"\n";
+
 int n=ibinom(nsingles,nalpha);
 NRMat<unsigned char> s(n,nsingles);
 abmatrix=&s;
 abindex=0;
 abnsingles=nsingles;
 abwork = new unsigned char[nsingles];
+memset(abwork,0,nsingles*sizeof(unsigned char));
 abgener(nsingles-nalpha,abnsingles-1);
 delete[] abwork;
+abhash.insert(std::pair<ABKEY,NRMat<unsigned char> >(abkey,s));
 return s;
 }
 
@@ -511,13 +537,7 @@ if(2*ndoubles+nsingles != nelectrons) laerror("slaterdets: inconsistent nelectro
 
 //generate all alpha,beta permutations for singly occupied orbitals
 int nalpha=(nsingles+spin2)/2;
-const NRMat<unsigned char> ab=alphabeta(nsingles,nalpha); //this might be precomputed and cached if efficiency is an issue
-cout <<"test alphabeta\n";
-for(int i=0; i<ab.nrows(); ++i)
-	{
-	for(int j=0; j<nsingles; ++j) cout << (ab(i,j)?"b":"a") <<" ";
-	cout<<endl;
-	}
+const NRMat<unsigned char> ab=alphabeta(nsingles,nalpha); 
 
 //generate the determinants
 NRVec<slaterdet> slaters(ab.nrows());
@@ -535,7 +555,7 @@ for(int i=0; i<ab.nrows(); ++i)
 			}
 		else 		//singly occupied
 			{
-			slaters[i][ielectron++] = ab[i][isingle++]?occupied[j]:-occupied[j]; //alpha or beta
+			slaters[i][ielectron++] = ab(i,isingle++)? -occupied[j]:occupied[j]; //alpha or beta
 			}
 		}
 	}
