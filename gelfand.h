@@ -127,3 +127,8 @@ for(r=1; r<=n; r++) for(s=1; s<=r; s++)
            }
 return result;
 }
+
+//routine to read integrals ... the same aces2 interface like for masik's program to keep it simple
+//note, aces interface writes the fock elements, not the one-electron integrals
+//but this can be circumvented by restarting a cationic job removing all electrons
+extern int readintegrals(NRMat<REAL> &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E);

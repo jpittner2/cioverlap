@@ -4,6 +4,11 @@
 #include "matexp.h"
 #include "gelfand.h"
 #include "traceback.h"
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+
 
 
 //implementation of class gelfpat methods
@@ -337,6 +342,67 @@ return gelf_count;
 }
 
 
+//read integrals from the aces2 interface and optionally build up the hamiltonian
+int readintegrals(NRMat<REAL> &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E)
+{
+int nbas;
+unsigned long recl;
+
+int f1=open("ftn33",O_RDONLY); if(f1<0) NR::nrerror("cannot open ftn33");
+read(f1,&recl,sizeof(unsigned long));
+nbas=recl/sizeof(double);
+lseek(f1,0,SEEK_SET);
+onelint.resize(nbas,nbas);
+NRVec<double> buf(nbas);
+for(int i=0; i<nbas;++i)
+	{
+	read(f1,&recl,sizeof(unsigned long));
+	read(f1,buf,nbas*sizeof(double));
+	for(int j=0; j<nbas;++j) onelint[i][j]=buf[j];
+	read(f1,&recl,sizeof(unsigned long));
+	}
+close(f1);
+
+cout <<onelint;
+
+//now two-electron beasts
+const int blocksize=1024;
+double value[blocksize];
+unsigned char acesindex[blocksize][sizeof(int)/sizeof(unsigned char)]; //check for 64-bit architecture
+unsigned int npacked;
+
+int f2=open("ftn03",O_RDONLY); if(f2<0) NR::nrerror("cannot open ftn03");
+do{
+read(f2,&recl,sizeof(recl));
+if(recl!=sizeof(value)+sizeof(acesindex)+sizeof(npacked)) NR::nrerror("wrong record size in ftn03");
+read(f2,&value,sizeof(value));
+read(f2,&acesindex,sizeof(acesindex));
+read(f2,&npacked,sizeof(npacked));
+read(f2,&recl,sizeof(recl));
+if(npacked) //process the integrals
+	{
+	for(int ii=0;ii<npacked; ++ii)
+		{
+		cout <<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
+		}
+	}
+} while(npacked);
+
+read(f2,&recl,sizeof(recl));
+read(f2,&buf[0],nbas*sizeof(double));
+read(f2,&recl,sizeof(recl));
+
+double energies[3];
+read(f2,&recl,sizeof(recl));
+read(f2,&energies,sizeof(energies));
+read(f2,&recl,sizeof(recl));
+
+cout << "SCF energy read "<<energies[2]<<endl;
+
+close(f2);
+return nbas;
+}
+
 
 
 int main()
@@ -399,7 +465,7 @@ for(r=1; r<=n; r++) for(s=1; s<=n; s++)
 }
 #endif
 
-#if 1
+#if 0
 {
 //this is a memory killer - explicitly store all two-body Ci couplings
 int r,s,t,u;
@@ -419,6 +485,9 @@ cout <<CIcoupling2;
 }
 #endif
 
+NRMat<REAL> onelint;
+int nbas2=readintegrals(onelint, NULL, NULL, E);
+if(nbas2!=n) NR::nrerror("inconsistent integral file");
 
 return 0;
 }
