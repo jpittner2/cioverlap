@@ -244,15 +244,10 @@ void gelfpat_process(gelfpat &g) /*execute for each generated pattern*/
 
 if(gelfbasis) gelfbasis[gelf_count] |= g; /*indexed from 0*/
 
-cout <<"Gelfand pattern no. " <<gelf_count<<'\n';
-g.check();
-cout <<g;
+// g.check(); //debug
 
 //calculate weight
 g.weight(weightwork);
-cout <<weightwork;
-
-cout <<'\n';
 
 /*add contributions to diagonal generators; their matrices indexed from 1*/
         for(int i=1; i<=g.nrows(); i++) if(weightwork[i]) E(i,i).add(gelf_count,gelf_count,weightwork[i]);
@@ -309,21 +304,41 @@ gelfpat g;
 cin >>g;
 
 int idim=g.irrepdim();
-cout << "Lexicographicaly ordered Gelfand basis\n\n";
 
 
 
 //create the basis and representation matrices of the generaters
 int gdim=gelfpat_gener(g);
-if(idim==gdim) cout <<"generation OK\n"; else cout <<"error in the generation algorithm" <<idim<<gdim<<"\n";
+if(idim==gdim) cout <<"generation OK, basis size = "<<idim<<"\n"; else cout <<"error in the generation algorithm" <<idim<<gdim<<"\n";
 
 
+//print basis 
+#if 0
+cout << "Lexicographicaly ordered Gelfand basis\n\n";
+for(int i=0;i<idim;++i) cout <<"Gelfand pattern no. " <<i<<'\n' <<gelfbasis[i] <<'\n';
+#endif
 
-
+#if 0
 //print generators
 for(int i=1;i<=g.nrows();++i) 
     for(int j=1; j<=i;++j)
 	cout << "Generator E("<<j<<','<<i<<")\n"<<E(j,i);
+#endif
+
+for(int i=1;i<=g.nrows();++i)
+    for(int j=1; j<=i;++j)
+        cout << "Length of Generator E("<<j<<','<<i<<")\n"<<E(j,i).length() <<'\n';
+
+#if 0
+for(int i=1;i<=g.nrows();++i)
+    for(int j=1; j<i;++j)
+	{
+	//for i!=j exp(E) should be just 1+E+E^2/2 since e^3 is 0 for electrons
+	SparseMat<double> test=exp(E(j,i)) -1. -E(j,i) -E(j,i)*E(j,i)*0.5;
+	cout  << " test "<<j<<','<<i<< ": "<<test.norm()<<'\n';
+	}
+#endif
+
 
 return 0;
 }
