@@ -9,19 +9,18 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-//zefektivnit symtwobody
+//@@@@@@@@zefektivnit symtwobody
+//@@@ zkusit najit numericky stabilni vypocet logaritmu matice jen s nasobenim
 //@@@podivat se na exp() v gnu knihovne - chebyshev polyn?
 //@@@2-el integraly neni problem nacist do pameti, problem je hamiltonian; mozna by slo i mit ulozene couplingy a jen hamiltonian delat direct
 //@@@nejsou nejake memory leaks? valgrind, otestovat smycku s calc exponenciel a destrukci zda neroste spotreba
 //@@@ slo by pro direct metody udelat nejakou abstr. tridu applicator, ktera by se formalne pouzivala se syntaxi applicator*vector, aby slo pouzit stejny template jako pro iterativni metody s explicitne ulozenou matici
-//@@@do class fourindex dat enum na typ symetrie (no, twoel, apod.)
-//@@@iterator pro fourindex
 //@@@davidson z gamess fci?, lanczos z template libr
-//@@@one-electron integraly nacist do symetricky matice s indexama od 1 (inherit )
 //@@@ nacitani integralu z gamessu
-//@@@ nrvec += a -= sparsemat
-//@@@nasobeni sparsevecto=sparsematrix*dense vector, dense vector+=sparsematrix*sparsevector) (gemm-type)
 //@@@direct schema - nacist integraly, aplikator H*vector postupnym nasobenim vectoru e-operatory, mezivysledek jako sparse vector, urcit nutny pocet maticovych nasobeni
+
+//@@@@@@@ vyzkouset, zda lze log(eigenvectoru H) vyjadrit pomoci max dvoucasticovych E operatoru
+//@@@@@@ slo by najit T takove, ze by dalo spravne jen jeden eigenvalue-vector H??? (a melo ridkou matici v G bazi)
 
 //implementation of class gelfpat methods
 
@@ -430,6 +429,8 @@ if(npacked) //process the integrals
 	}
 } while(npacked);
 
+if(twoelint) twoelint->setsymmetry(twoelectronreal);
+
 if(h) h->simplify();
 
 read(f2,&recl,sizeof(recl));
@@ -557,7 +558,7 @@ fourindex<unsigned char,REAL> twoelint;
 SparseMat<REAL> hamilt(idim,idim);
 REAL ecore;
 int nbas2=readintegrals(onelint, &twoelint, &hamilt, E, ecore);
-//cout <<"Two electron integrals\n"<<twoelint;
+cout <<"Two electron integrals\n"<<twoelint;
 if(nbas2!=n) NR::nrerror("inconsistent integral file");
 cout <<"Hamiltonian\n"<<hamilt;
 
@@ -568,6 +569,9 @@ NRVec<REAL> w(idim);
 diagonalize(hdense, w, &v);
 w+=ecore;
 cout <<"eigenvalues\n"<<w;
+cout <<"eigenvectors\n"<<v;
+NRMat<REAL> t=log(v);
+cout <<"amplitudes\n"<<t;
 #endif
 
 return 0;
