@@ -116,7 +116,7 @@ for(r=1; r<=n; r++) for(s=1; s<=r; s++)
            if(t==r && s<t) h=s;  /*ensure rs>=tu if r==t*/
            for(u=1; u<=h; u++)
                 {
-		REAL tmp= contract(symtwobodyop(E,r,s,t,u),ket,ket);
+		REAL tmp= contract(symtwobodyop(E,r,s,t,u,0),ket,ket);//generate full representation to support contraction with sparse ket
 #ifdef SPARSEEPSILON
                    if(abs(tmp)>SPARSEEPSILON) 
 #else

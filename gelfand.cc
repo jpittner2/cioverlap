@@ -1,5 +1,6 @@
 #include "nrutil_modif.h"
 #include "sparsematrix.h"
+#include "fourindex.h"
 #include "matexp.h"
 #include "gelfand.h"
 #include "traceback.h"
@@ -400,7 +401,9 @@ for(r=1; r<=n; r++) for(s=1; s<=n; s++)
 
 #if 1
 {
+//this is a memory killer - explicitly store all two-body Ci couplings
 int r,s,t,u;
+fourindex<unsigned char,SparseMat<double> > CIcoupling2(n);
 for(r=1; r<=n; r++) for(s=1; s<=r; s++)
         for(t=1; t<=r; t++)
            {
@@ -408,9 +411,11 @@ for(r=1; r<=n; r++) for(s=1; s<=r; s++)
            if(t==r && s<t) h=s;  /*ensure rs>=tu if r==t*/
            for(u=1; u<=h; u++)
                 {
-		   cout << "Symmetric two-body operator " <<r<<s<<t<<u<<": "<<symtwobodyop(E,r,s,t,u);
+		   CIcoupling2.add(r,s,t,u,symtwobodyop(E,r,s,t,u));
 		}
 	   }
+cout <<"Symmetric Two-body operator \n";
+cout <<CIcoupling2;
 }
 #endif
 
