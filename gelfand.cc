@@ -179,16 +179,15 @@ if (n > MAXFACT) laerror("overflow in factorial");
 
 
 /*hammermesh eq 10-25, highest weight == generalized partition of r into n parts*/
-int gelfpat::UNirrepdim() const
+int UNirrepdim(const Partition x)
 {
 double prod;
 int i,j,n;
-n=nn;
-NRVec<int> p(n);
+Partition p(n=x.size());
+for(i=1;i<=n;i++) p[i-1]= x[i-1]+n-i;
 
-for(i=1;i<=n;i++) p[i-1]= (*this)(i,n)+n-i;
 prod=1.;
-for(j=n;j>=2;j--)
+for(j=p.size();j>=2;j--)
         {
         for(i=1;i<j;i++) prod*= (p[i-1]-p[j-1]);
         prod /= ifact(j-1);
@@ -210,20 +209,25 @@ return q;
 }
 
 //matsen-pauncz hook length formula
-int gelfpat::SRirrepdim() const
+int SRirrepdim(const Partition p)
 {
   int r_tabenum;
   int i,j;
   double prod;
-  Partition p(*this);
-  Partition q=p.adjoint();
-//cout << "Partition is\n"<<p;
-//cout << "adjoint Partition is\n"<<q;
+  Partition pp;
+  if((i=p.sum())<=p.size()) pp=p;
+  else
+	{
+	pp.resize(i);
+	for(j=0;j<p.size();++j) pp[j]=p[j];
+	for(;j<i;++j) pp[j]=0;
+	}
+  Partition q=pp.adjoint();
 
   prod=1.0;
   for (i=1;i<=q[0];i++)
     for (j=1;j<=p[i-1];j++) prod*=((double)p[i-1]-j+q[j-1]-i+1);
-  r_tabenum=(int) floor(ifact(p.size())/prod+.2);
+  r_tabenum=(int) floor(ifact(p.sum())/prod+.2);
   return r_tabenum;
 }
 
@@ -477,7 +481,7 @@ gelfwork |= g;
 gelf_count=0;
 weightwork.resize(g.nrows());
 int n=g.nrows();
-int idim=g.UNirrepdim();
+int idim=UNirrepdim(g);
 gelfbasis.resize(idim);
 E.resize(n); for(int i=0; i<n*(n+1)/2; i++) E[i].resize(idim,idim);
 if(g.nrows()==1) gelfpat_process(gelfwork); else gelfgen(1,g.nrows()-1);
@@ -619,9 +623,77 @@ return nbas;
 }
 
 
+// for generation of partitions
+static int partitioncount;
+static int partitiontyp;
+static int partitiontypabs;
+static Partition partit;
+static void (*partitionprocess) (int,Partition &);
+
+static int checksum;
+void partprocess(int n,Partition &p)
+{
+cout <<"Partition: " <<p;
+int srd, und;
+srd=SRirrepdim(p);
+und=UNirrepdim(p);
+cout <<" Sr dim "<<srd<<" Un dim "<<und<<endl;
+checksum+=srd*und;
+}
+
+void partgen(int remain,int pos)
+{
+int hi,lo;
+if(remain==0) {++partitioncount; partitionprocess(pos,partit); return;}
+if(partitiontyp) lo=(remain+partitiontypabs-pos-1)/(partitiontypabs-pos); else lo=1;
+hi=remain;
+if(partitiontyp>0) hi -= partitiontypabs-pos-1;
+if(pos>0 && partit[pos-1] < hi) hi= partit[pos-1];
+for(partit[pos]=hi; partit[pos]>=lo; --partit[pos]) partgen(remain-partit[pos],pos+1);
+partit[pos]=0;
+}
+
+int partgener(int size,int n,int typ,void (*process) (int,Partition &))
+{
+if(size<0||n<0) laerror("invalid n for partgener");
+if(n==0) return 0;
+if(typ>0 && n<typ) return 0;
+partitioncount=0;
+partitiontyp=typ;
+partitiontypabs=typ>=0?typ:-typ;
+partitionprocess=process;
+if(typ<0 && -typ>n) typ=-n;
+if(size<( typ==0?n:(typ>0?typ:-typ))) laerror("partgener: insufficient size");
+partit.resize(size);
+for(int i=0; i<size;++i) partit[i]=0;
+partgen(n,0);
+return partitioncount;
+}
+
+int ipow(int x, int i)
+{
+int y=1;
+if(x==0)
+        {
+        if(i>0) return(0);
+        laerror("zero base and nonpositive exponent of a power");
+        }
+if(i) {
+        if(i<0) laerror("negative exponent in ipow");
+        do
+                {
+                if(i&1) y *= x;
+                x *= x;
+                }
+        while((i >>= 1)/*!=0*/);
+        }
+return(y);
+}
 
 
-int main()
+
+
+int main(int argc, char **argv)
 {
 sigtraceback(SIGSEGV,1);
 sigtraceback(SIGABRT,1);
@@ -632,15 +704,29 @@ cout.setf(ios::fixed);
     cout.precision(12);
 
 const bool onebodyonly=0; //INCLUDE ALSO TWO-BODY INTERACTIONS
+int nspace,Npart;
+
+if(argc == 3) 
+	{//@@@predelat na sstream
+	sscanf(argv[1],"%d",&nspace);
+	sscanf(argv[2],"%d",&Npart);
+	cout <<"Tensor space "<<nspace<<" "<<Npart<<endl;
+	checksum=0;
+	partgener(nspace,Npart,-nspace,partprocess);
+	cout <<"Total dimension "<<checksum;
+	cout <<" should be " << (Npart>0?ipow(nspace,Npart):0) <<endl;
+	exit(0);
+	}
 
 gelfpat g;
+cout << "input gelfand pattern\n";
 cin >>g;
 
-int idim=g.UNirrepdim();
+int idim=UNirrepdim(g);
 int n=g.nrows();
 
 cout << "U("<<g.orbnum()<<") irrep dimension is "<<idim<<endl;
-cout << "S("<<g.partnum()<<") irrep dimension is "<<g.SRirrepdim()<<endl;
+cout << "S("<<g.partnum()<<") irrep dimension is "<<SRirrepdim(g)<<endl;
 
 
 
