@@ -562,3 +562,66 @@ for(int i=0; i<ab.nrows(); ++i)
 return slaters;
 }
 
+
+double slatercoef(const shavittpath &p, const drt &d, const slaterdet &s)
+{
+if(s.electrons()!=d.electrons() || p.orbnum() != d.orbnum()) laerror("inconsisten input to slatercoef"); //some more elaborate checks skipped
+
+int nalpha=0;
+int nbeta=0;
+int slatindex=0;
+double r=1.;
+int n=p.orbnum();
+const drtentry *x = d[0];
+
+for(int k=1; k<=n; ++k)
+	{
+	x= x->upchain[p[n-k]];
+	if(!x) laerror("slatercoef: shavittpath inconsistent with given drt");
+	switch(p[n-k])
+		{
+                case 1:
+			r *= x->abc.a + x->abc.b - (s[slatindex]>0 ? nbeta:nalpha);
+			r /= x->abc.b;
+			goto common;
+                case 2:
+			r *= (s[slatindex]>0 ? nbeta:nalpha) + 1 - x->abc.a;
+			r /= x->abc.b + 2;
+			if((x->abc.b + (s[slatindex]>0?1:0) )&1) r= -r;
+		common:
+			if(k!= abs(s[slatindex])) laerror("slatercoef: inconsistent slater determinant 12");	
+			if(s[slatindex++]>0) nalpha++; else nbeta++;
+                        break;
+                case 3:
+                        if(x->abc.b & 1) r= -r;
+                        if(k!=s[slatindex] || -k != s[slatindex+1]) laerror("slatercoef: inconsistent slater determinant 3");
+                        nalpha++;
+                        nbeta++;
+                        slatindex+=2;
+                        break;
+		default: ; //also 0
+		}
+	}
+
+return r>=0.?sqrt(r):-sqrt(-r);
+}
+
+//little trafo matrix
+const NRMat<double> safs_slater(/*const*/ std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters)
+{
+int nsafs=list.size();
+int ndets=slaters.size();
+NRMat<double> trafo(ndets,nsafs);
+
+std::list<shavittpath>::iterator ii;
+ii=list.begin();
+for(int i=0; ii!=list.end(); ++ii,++i)
+	for(int j=0; j<ndets; ++j)
+		trafo(j,i) = slatercoef(*ii,d,slaters[j]);
+
+return trafo;
+}
+
+
+//generation of whole CI vector trafo matrix and slater list
+//@@@

@@ -155,10 +155,23 @@ extern const NRMat<unsigned char> alphabeta(const int nsingles,const int nalpha)
 
 extern NRVec<slaterdet> slaterdets(const shavittpath &p, const int nelectrons, const int spin2);
 
-//generate dense little matrix of transformations from safs to dets for a fixed weight
+//single conversion coefficient (if performance is needed, something could be saved by doing whole batch of slaterdets at once)
+extern double slatercoef(const shavittpath &p, const drt &d, const slaterdet &s);
+
+//generate little dense matrix of transformations from safs to dets for a fixed weight
+extern const NRMat<double> safs_slater(std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters);
+
 //@@@implement the import of the columbus truncated-CI drt
 //to make it independent on our little fci
+//if the import includes the lexy values, the index() should automatically work also for a general truncated CI
+//posssibly they store explicitly only "internal" part of DRT, take this into account...
 
 //generate sparse matrix for the whole CI vector trafo and the basis of slater dets
+//? will need an array of flags to note the already processed safs
+//will we correctly generate all lex. paths from an imported drt? hope yes!
+
+extern const SparseMat<double> CItrafo(@@@bigslaterlist, const drt &d); //@@@ finish this
+
+//@@@make a separate main for the conversion stuff, test it on the little H2O fci vs. gamess
 
 #endif
