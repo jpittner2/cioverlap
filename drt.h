@@ -1,6 +1,8 @@
 #ifndef _DRT_H_
 #define _DRT_H_
 
+#include <list>
+
 #include "vec.h"
 #include "gelfand.h"
 
@@ -60,6 +62,8 @@ public:
 	abcrow & operator[](const int i) {return v[i-1];};
         const abcrow & operator[](const int i) const {return v[i-1];};
 	const int orbnum() const {return nn;} //just alias to size
+	const int electrons() const {return 2*v[nn-1].a+v[nn-1].b;}
+	const int spin2() const {return v[nn-1].b;}
 	void weight(gelfweight &w) const; //calculate its weight
 	};
 
@@ -79,8 +83,8 @@ struct drtentry
 	struct drtentry * upchain[4];
 	struct drtentry * downchain[4];
 	struct drtentry *next;
-	drtentry() {memset(this,0,sizeof(class drtentry));};//guarantee zero pointers
-	drtentry(const abcrow&rhs) {memset(this,0,sizeof(class drtentry)); abc=rhs;};
+	drtentry() {memset(this,0,sizeof(drtentry));};//guarantee zero pointers
+	drtentry(const abcrow&rhs) {memset(this,0,sizeof(drtentry)); abc=rhs;};
 	};
 
 extern drtentry *findabc(const abcrow&abc, drtentry *list);
@@ -95,6 +99,8 @@ public:
 	drt(const abcrow &toprow);
 	~drt();
 	const int orbnum() const {return norb;}
+	const int electrons() const {return 2*list[norb]->abc.a+list[norb]->abc.b;}
+	const int spin2() const {return list[norb]->abc.b;}
 	struct drtentry **getlist() const {return list;}
 	const struct drtentry * operator[](const int i) const {return list[i];}
 	};
@@ -111,24 +117,42 @@ public:
 	shavittpath(const int n) : NRVec<stepnumber> (n) {};
 	shavittpath(const shavittpath &rhs) : NRVec<stepnumber>(rhs) {};
 	explicit shavittpath(const paldustab &p);
-	void weight(const drt &d, gelfweight &w) const; //calculate its weight
+	void weight(gelfweight &w) const; //calculate its weight
 	//operator== inherited, comparisons are in lexicographic gelfand order
 	const bool operator>(const shavittpath &rhs) const {return memcmp(v,rhs.v,nn*sizeof(stepnumber)) <0;};
 	const bool operator<(const shavittpath &rhs) const {return memcmp(v,rhs.v,nn*sizeof(stepnumber)) >0;};
 	const lexindex index(const drt &d) const;
+	const int orbnum() const {return nn;};
 	};
 
-extern ostream& operator<<(ostream &s, const shavittpath &s);
+extern ostream& operator<<(ostream &o, const shavittpath &s);
 
 //generation of all paths in the shavitt graph
 extern int shavitt_gener(const drt &d, NRVec<shavittpath> *drtbasis, void (*process)(const shavittpath &));
 
 //@@@to be done
 //matrix elements of E's in the drt-shavittpath representation
-//explicit (compressed) storage of shavittpath basis necessary, bisection search?
 //for given i,j: run over shavittpath basis Phi, calculate E(ij) Phi to be usable in direct-ci approach; if needed running over all Phi assemble sparse matrix representation of E(ij)
 //use loop-segment based algorithm, raising only
 
+
 //conversion of a CI vector from the drt==gelfand basis to slater determinants
+
+typedef int spinorbindex; // - sign == beta, shourt would suffice, but no huge arrays of that will be stored
+class slaterdet : public NRVec<spinorbindex>
+	{
+public:
+	slaterdet() : NRVec<spinorbindex>() {};
+	slaterdet(const int nelec) : NRVec<spinorbindex>(nelec) {};
+	slaterdet(const slaterdet &rhs) : NRVec<spinorbindex>(rhs) {};
+	const int electrons() const {return nn;};
+	};
+
+extern int spinfunctions(std::list<shavittpath> &list, const shavittpath &p, const drt &d); //note - we might precalculate the # of safs and replace the list by array
+
+extern const NRMat<unsigned char> alphabeta(const int nsingles,const int nalpha); //generate permutations of alpha and beta spins (beta = 1, alpha =0)
+
+extern NRVec<slaterdet> slaterdets(const shavittpath &p, const int nelectrons, const int spin2);
+
 
 #endif

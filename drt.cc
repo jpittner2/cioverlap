@@ -161,8 +161,7 @@ drt::drt(const abcrow &toprow) //generate whole DRT for given top row
 norb=toprow.a+toprow.b+toprow.c;
 list = new drtentry* [norb+1];
 
-//generate all distinct rows
-//@@@test shavitt formula for the number of distinct rows
+//generate all distinct rows in lexicographic order
 
 list[norb] = new drtentry(toprow);
 for(int i=norb-1; i>=0; --i)
@@ -189,9 +188,8 @@ for(int i=norb-1; i>=0; --i)
 if(list[0]->next || list[0]->abc.a || list[0]->abc.b ||list[0]->abc.c )
 	laerror("inconsistency in drt generation");
 
-//@@@verify total number of entries vs. shavitt formula
-
 //setup vertex and edge weighting for calculation of lexical indices
+int totentries=0;
 for(int i=1; i<=norb; ++i)
 	{
 	drtentry *p = list[i];
@@ -211,8 +209,14 @@ for(int i=1; i<=norb; ++i)
 				}
 		    }
 		p=p->next;
+		++totentries;
 		}
 	}
+
+//verify the number of entries vs. shavitt formula
+//int e=min(toprow.a,toprow.c);
+//int nabc=(toprow.a+1)*(toprow.c+1)*(toprow.b+1+e/2)-(e+2)*(e+1)*e/6;
+//@@@ this formula as taken from Matsen-Pauncz book is wrong
 }
 
 
@@ -288,20 +292,10 @@ return o;
 }
 
 
-void shavittpath::weight(const drt &d, gelfweight &w) const
+void shavittpath::weight(gelfweight &w) const
 {
-if(nn != w.size() || nn != d.orbnum()) laerror("incompatible DRT, weight, and Shavitt path");
-int sl,sh;
-
-const drtentry *p=d[0];
-sl=0;
-for(int i=0; i<nn; ++i)
-        {
-        p= p->upchain[v[nn-1-i]];
-        sh = p->abc.a*2 +p->abc.b;
-	w[i+1] = sh-sl;
-        sl=sh;
-        }
+if(nn != w.size()) laerror("incompatible DRT, weight, and Shavitt path");
+for(int i=0; i<nn; ++i) w[i+1] = (v[nn-1-i]+1)/2;
 }
 
 
@@ -313,6 +307,7 @@ for(int i=0; i<nn; ++i)
 	{
 	s+= p->lexy[v[i]];
 	p= p->downchain[v[i]];
+	if(!p) return -1; //no such path exists in DRT
 	}
 return s;
 }
@@ -332,6 +327,7 @@ if(level<0)
         {
         drt_count++;
         (*drt_process)(workpath);
+	workpath.copyonwrite();
         return;
         }
 for(int i=0; i<4; ++i)
@@ -349,7 +345,200 @@ drt_norb=d.orbnum();
 drt_process=process;
 workpath.resize(drt_norb);
 shavitt_gen(drt_norb-1,d[drt_norb]);
+workpath.resize(0);
 return drt_count;
 }
 
+
+
+static const shavittpath *shavitt_p0;
+static std::list<shavittpath> *shavitt_list;
+void shavitt_gen_same(const int level, const drtentry *vertex)
+{
+if(level<0)
+        {
+	++drt_count;
+	shavitt_list->push_front(workpath);
+	workpath.copyonwrite();
+        return;
+        }
+stepnumber t=(*shavitt_p0)[drt_norb-1-level];
+if(t==1 || t==2) //try all possibilities
+    {
+    for(int i=1; i<3; ++i)
+    	if(vertex->downchain[i])
+        	{
+        	workpath[drt_norb-1-level]=i;
+        	shavitt_gen_same(level-1,vertex->downchain[i]);
+        	} 
+    }
+else //follow the same edge as in original path
+    {
+    if(vertex->downchain[t])
+	{
+	workpath[drt_norb-1-level]=t;
+	shavitt_gen_same(level-1,vertex->downchain[t]);
+	}
+    }
+}
+
+
+//generate all paths in DRT with the same weight as given path 
+//cannot be called from process of shavitt_gener, shares statics
+
+int spinfunctions(std::list<shavittpath> &list, const shavittpath &p, const drt &d)
+{
+if(p.orbnum()!=d.orbnum()) laerror("incompatible shavittpath and drt");
+shavitt_list= &list;
+drt_count=0;
+drt_norb=d.orbnum();
+workpath.resize(drt_norb);
+shavitt_p0= &p;
+shavitt_gen_same(drt_norb-1,d[drt_norb]);
+workpath.resize(0);
+return drt_count;
+}
+
+
+//slater determinant stuff
+
+
+#define MAXBINOM 50
+#define ibidxmaxeven(n) ((n-2)*(n-2)/4)
+#define ibidx(n,k) (k-2+(n&1?(n-3)*(n-3)/4:(n/2-1)*(n/2-2)))
+
+int ibinom(int n, int k) /* reasonably fast, stores results */
+{
+register int p,value;
+register int d;
+static int ibitab[ibidxmaxeven(MAXBINOM)]= /*only nontrivial are stored,
+                                            zero initialization by compiler assumed*/
+{
+6,
+10,
+15,20,
+21,35,
+28,56,70
+};
+
+
+if(k>n||k<0) return(0);
+if(k>n/2) k=n-k;
+if(k==0) return(1);
+if(k==1) return(n);
+int ind=0;
+if(n<=MAXBINOM)
+        {
+        ind=ibidx(n,k);
+        if (ibitab[ind]) return ibitab[ind];
+        }
+/* nonrecurent method used anyway */
+d=n-k;
+p=1;
+for(;n>d;n--) p *= n;
+value=p/(int)ifact(k);
+if(n<=MAXBINOM) ibitab[ind]=value;
+return value;
+}
+#undef ibidx
+#undef ibidxmaxeven
+#undef MAXBINOM
+
+
+static int abindex;
+static NRMat<unsigned char> *abmatrix;
+static int abnsingles;
+static unsigned char *abwork;
+
+void abgener(const int nbeta, const int rightmost)
+{
+if(rightmost<0) return;
+if(nbeta==0)
+	{
+	memcpy(&(*abmatrix)(abindex++,0), abwork, abnsingles*sizeof(unsigned char));
+	return;
+	}
+for(int p=rightmost; p>=nbeta-1; --p)
+	{
+	abwork[p]=1;
+	abgener(nbeta-1,p-1);
+	abwork[p]=0;
+	}
+}
+
+const NRMat<unsigned char> alphabeta(const int nsingles,const int nalpha)
+{
+int n=ibinom(nsingles,nalpha);
+NRMat<unsigned char> s(n,nsingles);
+abmatrix=&s;
+abindex=0;
+abnsingles=nsingles;
+abwork = new unsigned char[nsingles];
+abgener(nsingles-nalpha,abnsingles-1);
+delete[] abwork;
+return s;
+}
+
+
+
+//generate all Slater determinants consistent with given weight and S==M_S
+NRVec<slaterdet> slaterdets(const shavittpath &p, const int nelectrons, const int spin2)
+{
+if((nelectrons+spin2)&1) laerror("slaterdets: inconsistent nelectrons and spin");
+NRVec<int> occupied(nelectrons);
+int noccupied=0;
+int nsingles=0;
+int ndoubles=0;
+int norb=p.orbnum();
+
+//count singly and doubly occupied orbitals
+for(int i=0; i<norb; ++i)
+	{
+	switch(p[norb-1-i])
+		{
+		case 3: ndoubles++;
+			occupied[noccupied++]= -i-1;
+			break;
+		case 2:
+		case 1: nsingles++;
+			occupied[noccupied++]=i+1;
+			break;
+		case 0: break;
+		default: laerror("illegal shavittpath");
+		}
+	}
+if(2*ndoubles+nsingles != nelectrons) laerror("slaterdets: inconsistent nelectrons");
+
+//generate all alpha,beta permutations for singly occupied orbitals
+int nalpha=(nsingles+spin2)/2;
+const NRMat<unsigned char> ab=alphabeta(nsingles,nalpha); //this might be precomputed and cached if efficiency is an issue
+cout <<"test alphabeta\n";
+for(int i=0; i<ab.nrows(); ++i)
+	{
+	for(int j=0; j<nsingles; ++j) cout << (ab(i,j)?"b":"a") <<" ";
+	cout<<endl;
+	}
+
+//generate the determinants
+NRVec<slaterdet> slaters(ab.nrows());
+for(int i=0; i<ab.nrows(); ++i)
+	{
+	slaters[i].resize(nelectrons);
+	int ielectron=0;
+	int isingle=0;
+	for(int j=0; j<noccupied; ++j)
+		{
+		if(occupied[j]<0) //doubly occupied
+			{
+			slaters[i][ielectron++] = -occupied[j]; //alpha
+			slaters[i][ielectron++] = occupied[j]; //beta
+			}
+		else 		//singly occupied
+			{
+			slaters[i][ielectron++] = ab[i][isingle++]?occupied[j]:-occupied[j]; //alpha or beta
+			}
+		}
+	}
+return slaters;
+}
 
