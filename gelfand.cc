@@ -4,6 +4,7 @@
 #include "gelfand.h"
 #include "traceback.h"
 
+
 //implementation of class gelfpat methods
 
 istream& operator>>(istream  &s, gelfpat &g)
@@ -213,13 +214,13 @@ for(j=1;j<=i;j++)
 		prod=sqrt(fabs(prod/denom));
 
 		/*save the matrix element*/
-		if(prod) E(i,i+1).add(bra,ket,prod);
+		if(prod) E(i,i+1).add(bra,ket,(REAL)prod);
 		}
 	}
 }
 
 
-
+//calculate the matrix elements of remaining generators (1-particle CI coupling coefficients)
 void calcothergen(Ugenerators &E,const int n)
 {
 /*calculate other raising generators from commutation rules 13.47 in Spin eigenf.*/
@@ -229,6 +230,50 @@ for(i=1; i<=n-2;i++)
     for(j=i+1; j<n; j++)
 	E(i,j+1)= commutator(E(i,j),E(j,j+1)); /*recurrent formula, order in j loop crucial*/
 }
+
+
+//calculate 2-particle CI coupling coefficients
+SparseMat<REAL> twobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf,const bool normal)
+{
+int idim=E(1,1).nrows();
+SparseMat<REAL> m(idim,idim);
+
+if(s==t && normal) 
+	{
+	if(onlyhalf)
+		{
+		if(r<=u) m-=E(r,u);
+		}
+	else m.traxpy(-1.,E(r,u),E.transp(r,u));
+	}
+if(onlyhalf) m.setsymmetric();//let gemm calculate only a half
+m.gemm(1.,E(r,s),E.transp(r,s)?'t':'n',E(t,u),E.transp(t,u)?'t':'n',1.);
+
+return m;
+}
+
+//and a symmetrized version thereof which can be contracted with a non-redundant list of 2-electron integrals
+SparseMat<REAL> symtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf,const bool normal)
+{
+int idim=E(1,1).nrows();
+SparseMat<REAL> m;
+
+m=twobodyop(E,r,s,t,u,onlyhalf,normal);
+if(r!=s) m+=twobodyop(E,s,r,t,u,onlyhalf,normal);
+if(t!=u) m+=twobodyop(E,r,s,u,t,onlyhalf,normal);
+if(r!=s && t!=u) m+=twobodyop(E,s,r,u,t,onlyhalf,normal);
+
+if(!(r==t && s==u))
+        {
+	m+=twobodyop(E,t,u,r,s,onlyhalf,normal);
+        if(r!=s) m+=twobodyop(E,t,u,s,r,onlyhalf,normal);
+        if(t!=u) m+=twobodyop(E,u,t,r,s,onlyhalf,normal);
+        if(r!=s && t!=u) m+=twobodyop(E,u,t,s,r,onlyhalf,normal);
+	}
+m.simplify();
+return m;
+}
+
 
 
 //recursive generation of gelfand basis
@@ -304,6 +349,7 @@ gelfpat g;
 cin >>g;
 
 int idim=g.irrepdim();
+int n=g.nrows();
 
 
 
@@ -313,30 +359,59 @@ if(idim==gdim) cout <<"generation OK, basis size = "<<idim<<"\n"; else cout <<"e
 
 
 //print basis 
-#if 0
+#if 1
 cout << "Lexicographicaly ordered Gelfand basis\n\n";
 for(int i=0;i<idim;++i) cout <<"Gelfand pattern no. " <<i<<'\n' <<gelfbasis[i] <<'\n';
 #endif
 
-#if 0
+#if 1
 //print generators
 for(int i=1;i<=g.nrows();++i) 
     for(int j=1; j<=i;++j)
 	cout << "Generator E("<<j<<','<<i<<")\n"<<E(j,i);
 #endif
 
+#if 0
 for(int i=1;i<=g.nrows();++i)
     for(int j=1; j<=i;++j)
         cout << "Length of Generator E("<<j<<','<<i<<")\n"<<E(j,i).length() <<'\n';
+#endif
 
 #if 0
 for(int i=1;i<=g.nrows();++i)
     for(int j=1; j<i;++j)
 	{
 	//for i!=j exp(E) should be just 1+E+E^2/2 since e^3 is 0 for electrons
-	SparseMat<double> test=exp(E(j,i)) -1. -E(j,i) -E(j,i)*E(j,i)*0.5;
+	SparseMat<REAL> test=exp(E(j,i)) -1. -E(j,i) -E(j,i)*E(j,i)*0.5;
 	cout  << " test "<<j<<','<<i<< ": "<<test.norm()<<'\n';
 	}
+#endif
+
+#if 0
+{
+int r,s,t,u;
+for(r=1; r<=n; r++) for(s=1; s<=n; s++)
+        for(t=1; t<=n; t++) for(u=1; u<=n; u++)
+           {
+		cout << "Two-body operator " <<r<<s<<t<<u<<": "<<twobodyop(E,r,s,t,u,0);
+	   }
+}
+#endif
+
+#if 1
+{
+int r,s,t,u;
+for(r=1; r<=n; r++) for(s=1; s<=r; s++)
+        for(t=1; t<=r; t++)
+           {
+           int h=t;
+           if(t==r && s<t) h=s;  /*ensure rs>=tu if r==t*/
+           for(u=1; u<=h; u++)
+                {
+		   cout << "Symmetric two-body operator " <<r<<s<<t<<u<<": "<<symtwobodyop(E,r,s,t,u);
+		}
+	   }
+}
 #endif
 
 

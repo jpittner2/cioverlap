@@ -1,4 +1,4 @@
-
+typedef double REAL;
 typedef /*signed*/ char occnum; //signed type is crucial to ensure correct processing of tests >=0 in loops
 
 //pozdeji automaticky ukladat jen paldusova pole kdyz maxoc<=2 a mat. elementy pocitat z paldusovych poli, pokud budou dostupne
@@ -40,10 +40,40 @@ extern ostream& operator<<(ostream &s, const gelfpat &x);
 
 
 //define an extra class just to overload operator() to index it from 1 as is usual
-class Ugenerators : public NRSMat<SparseMat<double> > {
+class Ugenerators : public NRSMat<SparseMat<REAL> > {
 public:
-	Ugenerators(): NRSMat<SparseMat<double> >() {};
-	Ugenerators(const int n): NRSMat<SparseMat<double> >(n) {};
-	inline SparseMat<double>& operator() (const int i, const int j) {if(i>j)NR::nrerror("redundant triangle of E indexed"); return v[j*(j-1)/2+i-1];}
-	inline const SparseMat<double>& operator() (const int i, const int j) const {if(i>j)NR::nrerror("redundant triangle of E indexed"); return v[j*(j-1)/2+i-1];}
+	Ugenerators(): NRSMat<SparseMat<REAL> >() {};
+	Ugenerators(const int n): NRSMat<SparseMat<REAL> >(n) {};
+	inline bool transp(const int i, const int j) const {return i>j;}// remember when transposed value is returned by the inherited operator()
+ 	inline const SparseMat<double>& operator() (const int i, const int j) const {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
+ 	inline  SparseMat<double>& operator() (const int i, const int j) {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
 };
+
+
+//general routine for contraction of operator with CI vectors, each of them can be dense or sparse
+//not OK for complex-valued
+template <class oper, class vector>
+inline REAL contract(const oper &op, const bool tr, const vector &bra, const vector &ket)
+{
+return tr?ket*(op*bra):bra*(op*ket);
+}
+
+//and specialization for bra,ket==sparse matrix with one dimension ==1
+template <class T>
+inline T contract(const SparseMat<T> &op, const bool tr, const SparseMat<T> &bra, const SparseMat<T> &ket)
+{
+if(bra.nrows()!=1 && bra.ncols()!=1 || ket.nrows()!=1 && ket.ncols()!=1 ) NR::nrerror("dimension of bra or ket != 1 in contract");
+
+SparseMat<T> tmp(tr?op.ncols():op.nrows(),1),result(1,1); 
+
+tmp.gemm((T)0,op,tr?'t':'n',ket,ket.nrows()==1?'t':'n',(T)1);
+result.gemm((T)1,bra,bra.ncols()==1?'t':'n',tmp,'n',(T)1);
+
+return result.trace();
+}
+
+//functions for CI coupling coefficients
+extern int gelfpat_gener(const gelfpat &g);
+extern SparseMat<REAL> twobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf=1,const bool normal=1);
+extern SparseMat<REAL> symtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf=1,const bool normal=1);
+
