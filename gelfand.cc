@@ -179,7 +179,7 @@ if (n > MAXFACT) laerror("overflow in factorial");
 
 
 /*hammermesh eq 10-25, highest weight == generalized partition of r into n parts*/
-int gelfpat::irrepdim() const
+int gelfpat::UNirrepdim() const
 {
 double prod;
 int i,j,n;
@@ -195,6 +195,36 @@ for(j=n;j>=2;j--)
         }
 
 return((int)floor(prod+0.2));
+}
+
+const Partition Partition::adjoint() const
+{
+Partition q(0,nn);
+  int i,j;
+
+  for (i=0;i<nn;i++) {
+    for(j=0; j<nn&&v[j]>i; ++j);
+    q[i]=j;
+  }
+return q;
+}
+
+//matsen-pauncz hook length formula
+int gelfpat::SRirrepdim() const
+{
+  int r_tabenum;
+  int i,j;
+  double prod;
+  Partition p(*this);
+  Partition q=p.adjoint();
+//cout << "Partition is\n"<<p;
+//cout << "adjoint Partition is\n"<<q;
+
+  prod=1.0;
+  for (i=1;i<=q[0];i++)
+    for (j=1;j<=p[i-1];j++) prod*=((double)p[i-1]-j+q[j-1]-i+1);
+  r_tabenum=(int) floor(ifact(p.size())/prod+.2);
+  return r_tabenum;
 }
 
 //calculations of elementary and non-elementary generator matrix elements
@@ -447,7 +477,7 @@ gelfwork |= g;
 gelf_count=0;
 weightwork.resize(g.nrows());
 int n=g.nrows();
-int idim=g.irrepdim();
+int idim=g.UNirrepdim();
 gelfbasis.resize(idim);
 E.resize(n); for(int i=0; i<n*(n+1)/2; i++) E[i].resize(idim,idim);
 if(g.nrows()==1) gelfpat_process(gelfwork); else gelfgen(1,g.nrows()-1);
@@ -606,10 +636,11 @@ const bool onebodyonly=0; //INCLUDE ALSO TWO-BODY INTERACTIONS
 gelfpat g;
 cin >>g;
 
-int idim=g.irrepdim();
+int idim=g.UNirrepdim();
 int n=g.nrows();
 
-cout << "basis dimension is "<<idim<<endl;
+cout << "U("<<g.orbnum()<<") irrep dimension is "<<idim<<endl;
+cout << "S("<<g.partnum()<<") irrep dimension is "<<g.SRirrepdim()<<endl;
 
 
 

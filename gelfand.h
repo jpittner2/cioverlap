@@ -27,6 +27,8 @@ public:
 	gelfpat(): NRSMat<occnum>() {};
 	gelfpat(const int n):NRSMat<occnum>(n) {};
 	gelfpat(const gelfpat &rhs) : NRSMat<occnum>(rhs) {};
+	inline int orbnum() const {return nn;}
+	inline int partnum() const {int i,s=0; for(i=0; i<nn; ++i) s+=v[i]; return s;}
 	inline const occnum& operator() (const int i, const int j) const {return v[i-1+(nn+j+1)*(nn-j)/2];}
 	inline occnum& operator() (const int i, const int j)  {return v[i-1+(nn+j+1)*(nn-j)/2];}
 	void check(bool onlyfirstline=0) const;
@@ -38,11 +40,22 @@ public:
 	inline bool operator>(const gelfpat &rhs) const {return memcmp(v+nn,rhs.v+nn,sizeof(occnum)*nn*(nn-1)/2)>0;}
 	int find(const gelfpat *basis, int bassize) const;
 	void weight(gelfweight &w) const; //calculate its weight
-	int irrepdim() const; //size of the gelfand basis generated from this pattern (depends on the top row only)
+	int UNirrepdim() const; //size of the UN irrep generated from this pattern (depends on the top row only)
+	int SRirrepdim() const; //size of the SR irrep generated from this pattern (depends on the top row only)
 	//@@@konverze weyl tabl, paldus array
 };
 extern istream& operator>>(istream  &s, gelfpat &x);
 extern ostream& operator<<(ostream &s, const gelfpat &x);
+
+
+class Partition : public NRVec<int> {
+public:
+	Partition(const int n):NRVec<int>(n) {};
+	Partition(const int a, const int n):NRVec<int>(a,n) {};
+	inline Partition(const gelfpat &g) : NRVec<int>(0,g.partnum()) {int n=g.orbnum(); for(int i=0;i<n; ++i) v[i]=g(i+1,n);};
+	const Partition adjoint() const;	
+};
+
 
 //define an extra class for a symmetric matrix indexed from 1
 class OneElInt : public NRSMat<REAL> {
