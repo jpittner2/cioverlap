@@ -88,6 +88,12 @@ extern int gelfpat_gener(const gelfpat &g);
 extern SparseMat<REAL> twobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf=1,const bool normal=1);
 extern SparseMat<REAL> symtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf=1,const bool normal=1);
 
+//for CC amplitudes
+extern SparseMat<REAL> antisymonebodyop(const Ugenerators &E, const int p, const int q, const bool onlyhalf=1);
+extern SparseMat<REAL> antisymtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf=1,const bool normal=1);
+extern fourindex<index4type, SparseMat<REAL> > allantisymtwobodyop(const Ugenerators &E, const bool onlyhalf=1, const bool normal=1);
+extern fourindex<index4type, SparseMat<REAL> > allantisymonebodyop(const Ugenerators &E, const bool onlyhalf=1);
+
 
 //functions to get density matrices, for both dense and sparse CI vectors
 template<class vector>

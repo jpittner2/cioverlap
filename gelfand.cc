@@ -23,8 +23,8 @@ zajimave je, ze real a imag cast logaritmu komutuji
 NOTE4 libovolnost ve fazovych faktorech musi vest na libovolnost v amplitudach, jak presne se to projevi??
 */
 
-//@@@ matrix function zpet na real output, ale kontrolovat normu imaginary part
-//@@@@@@udelat traits pro maticove tridy, aby to davalo typ elementu a pouzit tento v exp, aby nebyla ambiguita - misto real koeficicientu udelat koeficienty bazoveho typu, viz kniha c++
+//@@@@@@@@normalni rovnice sestavit a resit explicitne s hustymi maticemi (nejprve)
+//@@@@@@@@ udelat pro 1 a 2 casticovy, pak pridat do H 3-casticovy a ukazat, ze fit s 2-castic. neni presny!!!, podobne pro H-2cast fit s 1-castic neni presny
 
 //@@@@@@@@zefektivnit symtwobody
 //@@@ zkusit najit numericky stabilni vypocet logaritmu matice jen s nasobenim
@@ -284,6 +284,7 @@ if(s==t && normal)
 	}
 if(onlyhalf) m.setsymmetric();//let gemm calculate only a half
 m.gemm(1.,E(r,s),E.transp(r,s)?'t':'n',E(t,u),E.transp(t,u)?'t':'n',1.);
+if(onlyhalf) m.defineunsymmetric();
 
 return m;
 }
@@ -292,7 +293,6 @@ return m;
 //this routine is a major bottleneck in the calculation, is rather naive now
 SparseMat<REAL> symtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf,const bool normal)
 {
-int idim=E(1,1).nrows();
 SparseMat<REAL> m;
 
 //@@@@@@@here can be saved also, something like if(r==s?.5:1)*if(t==u?.5:1)(Ers+Esr)*(Etu+Eut), symetrizovane E predpocitat, one-body parts treat extra
@@ -306,7 +306,6 @@ if(!(r==t && s==u))
 	if(r!=t&&r!=u&&s!=t&&s!=u) 
 		{
 		//in this case the two E's commute 
-		m.simplify();
 		m*=2.;
 		}
 	else
@@ -315,14 +314,88 @@ if(!(r==t && s==u))
        		if(r!=s) m+=twobodyop(E,t,u,s,r,onlyhalf,normal);
        		if(t!=u) m+=twobodyop(E,u,t,r,s,onlyhalf,normal);
        		if(r!=s && t!=u) m+=twobodyop(E,u,t,s,r,onlyhalf,normal);
-		m.simplify();
 		}
 	}
+if(onlyhalf) m.setsymmetric();
+m.simplify();
 return m;
 }
 
 
+SparseMat<REAL> antisymtwobodyop(const Ugenerators &E, const int p, const int q, const int r,const int s, const bool onlyhalf,const bool normal)
+{
+SparseMat<REAL> m;
+m=twobodyop(E,p,q,r,s,onlyhalf,normal);
+m-=twobodyop(E,s,r,q,p,onlyhalf,normal);
+m.simplify();
+return m;
+}
 
+SparseMat<REAL> antisymonebodyop(const Ugenerators &E, const int p, const int q, const bool onlyhalf)
+{
+int idim=E(p,q).nrows();
+SparseMat<REAL> m(idim,idim);
+if(onlyhalf)
+	{
+	if(E.transp(p,q)) {m -=E(p,q);}
+	else	{m=E(p,q);}
+	}
+else
+	{
+	if(E.transp(p,q)) {m=E(p,q).transpose() - E(p,q);}
+	else {m=E(p,q)-E(p,q).transpose();}
+	}
+return m;
+}
+
+//generate all antisymmetrized one-body operators
+//for simplicity, store it as fourindex with latter two indices=0
+fourindex<index4type, SparseMat<REAL> > allantisymonebodyop(const Ugenerators &E, const bool onlyhalf)
+{
+int n=E.nrows();
+fourindex<index4type, SparseMat<REAL> > result(n);
+for(int i=1; i<=n; ++i)
+    for(int j=i+1; j<=n; ++j)
+	result.add(i,j,0,0,antisymonebodyop(E,i,j,onlyhalf));
+return result;
+}
+
+//generate all antisymmetrized two-body operators
+fourindex<index4type, SparseMat<REAL> > allantisymtwobodyop(const Ugenerators &E, const bool onlyhalf, const bool normal)
+{
+int n=E.nrows();
+fourindex<index4type, SparseMat<REAL> > result(n);
+result.setsymmetry(twobodyantisym);
+for(int i=1; i<=n; ++i)
+    for(int j=i+1; j<=n; ++j)
+	{
+	result.add(i,j,i,j,antisymtwobodyop(E,i,j,i,j,onlyhalf,normal));
+	result.add(i,j,j,i,antisymtwobodyop(E,i,j,j,i,onlyhalf,normal));
+	result.add(i,j,j,j,antisymtwobodyop(E,i,j,j,j,onlyhalf,normal));
+	result.add(j,i,i,i,antisymtwobodyop(E,j,i,i,i,onlyhalf,normal));
+	for(int k=1; k<=n; ++k)	
+		if(k!=i && k!=j)
+			{
+			result.add(i,k,j,k,antisymtwobodyop(E,i,k,j,k,onlyhalf,normal));
+			result.add(i,j,k,k,antisymtwobodyop(E,i,j,k,k,onlyhalf,normal));
+			result.add(i,k,k,j,antisymtwobodyop(E,i,k,k,j,onlyhalf,normal));
+			}
+	for(int k=j+1; k<=n;++k)
+		for(int l=k+1; l<=n;++l)
+			{
+			result.add(i,k,j,l,antisymtwobodyop(E,i,k,j,l,onlyhalf,normal));
+			result.add(i,l,j,k,antisymtwobodyop(E,i,l,j,k,onlyhalf,normal));
+			result.add(i,j,k,l,antisymtwobodyop(E,i,j,k,l,onlyhalf,normal));
+			result.add(i,l,k,j,antisymtwobodyop(E,i,l,k,j,onlyhalf,normal));
+			result.add(i,k,l,j,antisymtwobodyop(E,i,k,l,j,onlyhalf,normal));
+			result.add(i,j,l,k,antisymtwobodyop(E,i,j,l,k,onlyhalf,normal));
+			}
+	}
+
+return result;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 //recursive generation of gelfand basis
 static int gelf_count;
 static gelfpat gelfwork;
@@ -385,7 +458,7 @@ return gelf_count;
 
 //read integrals from the aces2 interface and optionally build up the hamiltonian
 //NOTE: the user must force ACES2 to output h, not fock, by means of removing all active electrons using GUESS file
-int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore)
+int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore, bool incl2el=1)
 {
 int nbas;
 unsigned long recl;
@@ -438,7 +511,7 @@ if(npacked) //process the integrals
 		cout <<++jj<<" : "<<(int)acesindex[ii][0]<<' '<<(int)acesindex[ii][1]<<' ' <<(int)acesindex[ii][2]<<' '<<(int)acesindex[ii][3] <<" : " <<value[ii] <<endl;
 		//for (pq|rs) the indices are s,r,q,p on little endian or p,q,r,s on big endian, both are OK within permutation symmetry
 		if(twoelint) twoelint->add(acesindex[ii],value[ii]);
-		if(h) 
+		if(h && incl2el) 
 			{
 			h->axpy(.5*value[ii],symtwobodyop(E,acesindex[ii][0],acesindex[ii][1],acesindex[ii][2],acesindex[ii][3]));
 			if((jj%32)==0) h->simplify(); //otherwise it grows terribly
@@ -450,7 +523,7 @@ if(npacked) //process the integrals
 
 if(twoelint) twoelint->setsymmetry(twoelectronreal);
 
-if(h) h->simplify();
+if(h && incl2el) h->simplify();
 
 read(f2,&recl,sizeof(recl));
 read(f2,&buf[0],nbas*sizeof(double));
@@ -499,12 +572,19 @@ if(idim==gdim) cout <<"generation OK, basis size = "<<idim<<"\n"; else cout <<"e
 
 
 //print basis 
-#if 0
+#if 1
 cout << "Lexicographicaly ordered Gelfand basis\n\n";
-for(int i=0;i<idim;++i) cout <<"Gelfand pattern no. " <<i<<'\n' <<gelfbasis[i] <<'\n';
+for(int i=0;i<idim;++i) 
+	{
+	cout <<"Gelfand pattern no. ";
+	cout <<i;
+	cout<<"\n";
+	cout <<gelfbasis[i];
+	cout <<"\n";
+	}
 #endif
 
-#if 0
+#if 1
 //print generators
 for(int i=1;i<=g.nrows();++i) 
     for(int j=1; j<=i;++j)
@@ -571,20 +651,17 @@ cout <<CIcoupling2;
 }
 #endif
 
-#if 1
 OneElInt onelint;
-fourindex<unsigned char,REAL> twoelint;
 SparseMat<REAL> hamilt(idim,idim);
 REAL ecore;
-int nbas2=readintegrals(onelint, &twoelint, &hamilt, E, ecore);
-cout <<"Two electron integrals\n"<<twoelint;
+int nbas2=readintegrals(onelint, NULL, &hamilt, E, ecore,1);
 if(nbas2!=n) NR::nrerror("inconsistent integral file");
 cout <<"Hamiltonian\n"<<hamilt;
 
 NRSMat<REAL> hdense(hamilt);
 NRVec<REAL> w(idim);
 
-//diagonalize the FCI hamiltonian and compute amplitudes as a matrix logarithm of its eigenvectors (adjust sign to have a real-valued ones)
+//diagonalize the FCI hamiltonian and compute T operator as a matrix logarithm of its eigenvectors (adjust sign to have a real-valued ones)
 cout <<"test hamilt\n"<<hdense;
 NRMat<REAL> v(hamilt); diagonalize(v,w,1,0);
 w+=ecore;
@@ -593,38 +670,122 @@ cout <<"eigenvectors "<<v.getcount()<<"\n"<<v;
 double det=determinant(v);
 cout << "eigenvectors determinant = "<<det<<endl;
 if(det<0.) for(int i=0; i<v.ncols();++i) v[0][i]= - v[0][i]; //ensure real logarithm
-NRMat<REAL> t= -log(v);
-cout <<"amplitudes\n"<<t;
-NRMat<REAL> et=exp(t);
-cout <<"exp amplitudes\n"<<et;
-cerr << "test accuracy of amplitudes "<< (v.transpose()-et).norm()<<endl;
-cerr << "test antisymmetry of amplitudes "<< (t+t.transpose()).norm()<<endl;
-double tnorm=t.norm();
-cerr << "norm of amplitudes "<<tnorm<<endl;
+NRMat<REAL> T= -log(v);
+cout <<"T operator\n"<<T;
+NRMat<REAL> eT=exp(T);
+cout <<"exp of T operator\n"<<eT;
+cerr << "test accuracy of T operator "<< (v.transpose()-eT).norm()<<endl;
+cerr << "test antisymmetry of T operator "<< (T+T.transpose()).norm()<<endl;
+double Tnorm=T.norm();
+cerr << "norm of T operator "<<Tnorm<<endl;
 
 NRMat<REAL> h(hamilt);
-NRMat<REAL> hdiag=exp(-t)*h*exp(t) + ecore;
+NRMat<REAL> hdiag=exp(-T)*h*exp(T) + ecore;
 cerr <<"error exp and diagonalization = "<<(hdiag - diagonalmatrix(w)).norm()<<endl;
 
-NRMat<REAL> hdiag2=BCHexpansion(h,t,40) + ecore;
+NRMat<REAL> hdiag2=BCHexpansion(h,T,40) + ecore;
 cerr <<"error of BCH expansion = "<<(hdiag2 - diagonalmatrix(w)).norm()<<endl;
 
-/*
 //now test whether BCH terminates when only excitation or only deexcitations operators are included in t
-NRMat<REAL> tlower=t;
-for(int i=0; i<idim;++i) for(int j=i+1; j<idim;++j) tlower[i][j]=0.;
-NRMat<REAL> tupper=t;
-for(int i=0; i<idim;++i) for(int j=0; j<i;++j) tupper[i][j]=0.;
-BCHexpansion(h,tlower,20);
-BCHexpansion(h,tupper,20);
-*/
+//now simply treat partially occupied as occupied ones
+int nfermi=0;
+NRMat<REAL> hnormal=h-h[nfermi][nfermi];
+gelfweight fermiweight(n);
+gelfbasis[nfermi].weight(fermiweight);
+cerr <<"weight of fermi vacuum \n"<<fermiweight;
+int nocc=0;
+for(int i=1; i<=n; ++i) if(gelfbasis[nfermi](i,n)) ++nocc;
+cerr << "number of occupied orbitals = "<<nocc<<endl;
+
+//generate arbitrary monoexcitations
+SparseMat<REAL> ttrialsparse(idim,idim);
+for(int i=1; i<=n;++i) if(fermiweight[i] >0)
+	{
+	for(int a=1; a<=n;++a) if(fermiweight[a]==0)
+		ttrialsparse += (E.transp(i,a)?E(i,a).transpose():E(i,a)) * (random()/(1.+RAND_MAX));
+	}
+cerr <<"test BCH one-body\n";
+NRMat<REAL> ttrial(ttrialsparse); 
+BCHexpansion(hnormal,ttrial,20);
+
+#if 0
+//precompute representations of all twobody operators
+fourindex<index4type,SparseMat<REAL> > E2(n);
+for(int i=1; i<=n; ++i) for(int j=1; j<=n; ++j)
+	for(int k=1; k<=n; ++k) for(int l=1; l<=n; ++l)
+		E2.add(i,j,k,l,twobodyop(E, i,j,k,l,0,1));
+
+cout <<"two body operators\n" <<E2;
+
+//generate also arbitrary biexcitations into the trial t 
+fourindex<index4type,SparseMat<REAL> >::iterator it;
+for(it=E2.begin(); it!=E2.end(); ++it)
+	{
+	if(fermiweight[it->index.indiv.i]>0 && fermiweight[it->index.indiv.j] ==0
+		&& fermiweight[it->index.indiv.k]>0  && fermiweight[it->index.indiv.l]==0 )
+		ttrialsparse += it->elem * (random()/(1.+RAND_MAX));
+	}
 
 
-//now try to expand the t operator as a least squares fit into one- and two- body terms
-
-
-
+cerr <<"test BCH two-body\n";
+NRMat<REAL> ttrial2(ttrialsparse);
+cout <<"test trial twobody excitation operator\n"<<ttrial2;
+BCHexpansion(hnormal,ttrial2,20);
 #endif
+
+
+//now try to expand the exact t operator as a least squares fit into ANTISYMMETRIC one- and two- body terms and find the one- and two-body amplitudes
+fourindex<index4type,SparseMat<REAL> > allcouplings;
+allcouplings=allantisymtwobodyop(E,1,1);
+allcouplings+=allantisymonebodyop(E,1);
+cout <<"all antisymmetric coupling operators\n"<<allcouplings;
+int nvar=allcouplings.length();
+cerr <<"# of antisymmetric coupling operators = "<<nvar<<endl;
+cerr <<"# of independent T operator elements = "<<idim*(idim-1)/2<<endl;
+
+//now construct the normal equations for the fit and try to solve them
+//note indices in gelfand basis run from 0 to idim-1
+fourindex<index4type,SparseMat<REAL> >::iterator alpha,beta;
+
+//rhs. by a matrix x supervector product
+NRMat<REAL> t(1,nvar);
+beta=allcouplings.begin();
+for(int i=0; i<nvar;++i,++beta)
+		t[0][i]= beta->elem.dot(T);
+
+//matrix of the normal equations, matrix.matrix product with a contraction 
+//over  the  supervector index IJ of lower triangle of antisymmetric sparse matrices
+NRSMat<REAL> A(nvar);
+beta=allcouplings.begin();
+for(int i=0; i<nvar;++i,++beta)
+	{
+	alpha=allcouplings.begin();
+	for(int j=0; j<=i;++j,++alpha)
+		A(i,j) = beta->elem.dot(alpha->elem);
+	}
+
+cout <<"fit matrix \n"<<A;
+cout <<"fit rhs\n"<<t;
+
+//NRMat<REAL> B(A);
+//NRVec<REAL> W(nvar);
+//singular_decomposition(B,NULL,W,NULL);
+//cout <<"singular values\n"<<W;
+
+linear_solve(A,&t,&det);
+
+cerr <<"determinant of the normal equation is "<<det<<endl;
+cout <<"amplitudes\n";
+alpha=allcouplings.begin();
+for(int i=0; i<nvar;++i,++alpha)
+	{
+	cout << (int) alpha->index.indiv.i << (int) alpha->index.indiv.j<< (int) alpha->index.indiv.k<< (int) alpha->index.indiv.l << t[0][i]<<endl;
+	}
+
+//verify whether the fit yields an exact solution
+
+//use the amplitudes to transform the hamiltonian all the way back for a definitive verification
+
 
 return 0;
 }
