@@ -37,6 +37,16 @@ for(i=n;i>0;i--)
         }
 }
 
+ostream& operator<<(ostream &s, const gelfweight &x)
+        {
+       int i,n;
+       n=x.size();
+      s << n <<'\n';
+      for(i=0;i<n;i++) s << (int)x[i] << (i==n-1 ? '\n' : ' '); //endl cannot be used in the conditional expression, since it is a function
+       return s;
+       }
+
+
 
 
 void gelfpat::check(bool onlyfirstline) const /*not written efficiently*/
@@ -74,10 +84,11 @@ while (hm > dm+1);
 return(-1);
 }
 
+
 /*calculate weights of gelfand pattern (eigenvalues of diagonal generators)*/
-void gelfpat::weight(gelfweight *w) const
+void gelfpat::weight(gelfweight &w) const
 {
-if(w->size()!=nn) NR::nrerror("incompatible dimensions in gelfpat::weight");
+if(w.size()!=nn) NR::nrerror("incompatible dimensions in gelfpat::weight");
 register int n,i,j,sh,sl;
 
 for(i=nn; i>0; i--)
@@ -94,7 +105,7 @@ for(i=nn; i>0; i--)
                 sl=0;
                 for(j=1; j<i; j++) sl+= (*this)(j,i-1); //rely on inline and constant subexpression elimination by the compiler
                 }
-        w[i] = sh-sl;
+        w[i-1] = sh-sl;
         }
 
 }
@@ -153,7 +164,7 @@ return((int)floor(prod+0.2));
 //recursive generation of gelfand basis
 static int gelf_count;
 static gelfpat gelfwork;
-static gelfweight *weightwork;
+static gelfweight weightwork;
 static gelfpat *gelfbasis;
 
 
@@ -200,9 +211,8 @@ int gelfpat_gener(const gelfpat &g)
 {
 gelfwork |= g;
 gelf_count=0;
-weightwork=new gelfweight(g.nrows());
+weightwork.resize(g.nrows());
 if(g.nrows()==1) gelfpat_process(gelfwork); else gelfgen(1,g.nrows()-1);
-delete weightwork;
 return gelf_count;
 }
 

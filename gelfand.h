@@ -8,6 +8,7 @@ public:
         gelfweight(): NRVec<occnum>() {};
         gelfweight(const int n):NRVec<occnum>(n) {};
 };
+extern ostream& operator<<(ostream &s, const gelfweight &x);
 
 
 //this inheritance makes a convenient, but not the most efficient implementation, since reference counting is not essential here
@@ -27,7 +28,7 @@ public:
 	inline bool operator<(const gelfpat &rhs) const {return memcmp(v+nn,rhs.v+nn,sizeof(occnum)*nn*(nn-1)/2)<0;}
 	inline bool operator>(const gelfpat &rhs) const {return memcmp(v+nn,rhs.v+nn,sizeof(occnum)*nn*(nn-1)/2)>0;}
 	int find(const gelfpat *basis, int bassize) const;
-	void weight(gelfweight *w) const; //calculate its weight
+	void weight(gelfweight &w) const; //calculate its weight
 	int irrepdim() const; //size of the gelfand basis generated from this pattern (depends on the top row only)
 	//@@@konverze weyl tabl, paldus array
 };
