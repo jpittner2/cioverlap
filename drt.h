@@ -103,6 +103,7 @@ public:
 	const int spin2() const {return list[norb]->abc.b;}
 	struct drtentry **getlist() const {return list;}
 	const struct drtentry * operator[](const int i) const {return list[i];}
+	const lexindex cisize() const {return list[norb]->lexx;};
 	};
 
 extern ostream& operator<<(ostream &s, const drt &d);
@@ -128,13 +129,10 @@ public:
 extern ostream& operator<<(ostream &o, const shavittpath &s);
 
 //generation of all paths in the shavitt graph
-extern int shavitt_gener(const drt &d, NRVec<shavittpath> *drtbasis, void (*process)(const shavittpath &));
+extern lexindex shavitt_gener(const drt &d, void (*process)(const shavittpath &));
 
-//@@@to be done
-//matrix elements of E's in the drt-shavittpath representation
-//for given i,j: run over shavittpath basis Phi, calculate E(ij) Phi to be usable in direct-ci approach; if needed running over all Phi assemble sparse matrix representation of E(ij)
-//use loop-segment based algorithm, raising only
-
+//calculation of matrix elements of E's in the drt-shavitt path representation
+extern void E_from_DRT(Ugenerators &E, const drt &drt);
 
 //conversion of a CI vector from the drt==gelfand basis to slater determinants
 
@@ -149,6 +147,8 @@ public:
 	const int electrons() const {return nn;};
 	};
 
+extern ostream & operator<<(ostream &s, const slaterdet&x);
+
 extern int spinfunctions(std::list<shavittpath> &list, const shavittpath &p, const drt &d); //note - we might precalculate the # of safs and replace the list by array
 
 extern const NRMat<unsigned char> alphabeta(const int nsingles,const int nalpha); //generate permutations of alpha and beta spins (beta = 1, alpha =0)
@@ -156,10 +156,10 @@ extern const NRMat<unsigned char> alphabeta(const int nsingles,const int nalpha)
 extern NRVec<slaterdet> slaterdets(const shavittpath &p, const int nelectrons, const int spin2);
 
 //single conversion coefficient (if performance is needed, something could be saved by doing whole batch of slaterdets at once)
-extern double slatercoef(const shavittpath &p, const drt &d, const slaterdet &s);
+extern REAL slatercoef(const shavittpath &p, const drt &d, const slaterdet &s);
 
 //generate little dense matrix of transformations from safs to dets for a fixed weight
-extern const NRMat<double> safs_slater(std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters);
+extern const NRMat<REAL> safs_slater(std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters);
 
 //@@@implement the import of the columbus truncated-CI drt
 //to make it independent on our little fci
@@ -170,8 +170,7 @@ extern const NRMat<double> safs_slater(std::list<shavittpath> &list, const drt &
 //? will need an array of flags to note the already processed safs
 //will we correctly generate all lex. paths from an imported drt? hope yes!
 
-extern const SparseMat<double> CItrafo(@@@bigslaterlist, const drt &d); //@@@ finish this
+extern const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d); 
 
-//@@@make a separate main for the conversion stuff, test it on the little H2O fci vs. gamess
 
 #endif

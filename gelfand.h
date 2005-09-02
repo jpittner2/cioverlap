@@ -9,7 +9,7 @@ typedef double REAL;
 typedef /*signed*/ char occnum; //signed type is crucial to ensure correct processing of tests >=0 in loops
 typedef unsigned char index4type; //must be able to hold up to number of orbitals ... possibly enlarge to unsigned short
 
-//pozdeji automaticky ukladat jen paldusova pole kdyz maxoc<=2 a mat. elementy pocitat z paldusovych poli, pokud budou dostupne
+struct abcrow;
 
 //indexed from 1
 class gelfweight : public NRVec<occnum> {
@@ -53,6 +53,7 @@ public:
 	explicit Partition(const int n):NRVec<int>(n) {};
 	Partition(const int a, const int n):NRVec<int>(a,n) {};
 	inline Partition(const gelfpat &g) : NRVec<int>(0,g.orbnum()) {int n=g.orbnum(); for(int i=0;i<n; ++i) v[i]=g(i+1,n);}; //allow implicit type conversions for convenience
+	Partition(const abcrow &abc); 
 	const Partition adjoint() const;	
 	inline int sum() const {register int i,s=0; for(i=0;i<nn; ++i) s+=v[i]; return s;};
 
@@ -70,10 +71,12 @@ public:
 	inline  REAL& operator() (const int i, const int j) {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
 };
 
+
 //define an extra class just to overload operator() to index it from 1 as is usual
 class Ugenerators : public NRSMat<SparseMat<REAL> > {
 public:
 	Ugenerators(): NRSMat<SparseMat<REAL> >() {};
+	Ugenerators(const NRSMat<SparseMat<REAL> > x): NRSMat<SparseMat<REAL> >(x) {}; //to be able to make arithmetics like with the underlying matrix
 	Ugenerators(const int n): NRSMat<SparseMat<REAL> >(n) {};
 	inline bool transp(const int i, const int j) const {return i>j;}// remember when transposed value is returned by the inherited operator()
  	inline const SparseMat<double>& operator() (const int i, const int j) const {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
@@ -176,5 +179,6 @@ extern int gelfpat_gener(const gelfpat &g, NRVec<gelfpat> *gelfbasis, Ugenerator
 //generation of partitions
 extern int partgener(int size,int n,int typ,void (*process) (int,Partition &));
 
+extern double ifact(const int i);
 
 #endif

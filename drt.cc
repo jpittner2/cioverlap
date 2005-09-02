@@ -569,14 +569,14 @@ return slaters;
 }
 
 
-double slatercoef(const shavittpath &p, const drt &d, const slaterdet &s)
+REAL slatercoef(const shavittpath &p, const drt &d, const slaterdet &s)
 {
 if(s.electrons()!=d.electrons() || p.orbnum() != d.orbnum()) laerror("inconsisten input to slatercoef"); //some more elaborate checks skipped
 
 int nalpha=0;
 int nbeta=0;
 int slatindex=0;
-double r=1.;
+REAL r=1.;
 int n=p.orbnum();
 const drtentry *x = d[0];
 
@@ -613,11 +613,11 @@ return r>=0.?sqrt(r):-sqrt(-r);
 }
 
 //little trafo matrix
-const NRMat<double> safs_slater(/*const*/ std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters)
+const NRMat<REAL> safs_slater(/*const*/ std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters)
 {
 int nsafs=list.size();
 int ndets=slaters.size();
-NRMat<double> trafo(ndets,nsafs);
+NRMat<REAL> trafo(ndets,nsafs);
 
 std::list<shavittpath>::iterator ii;
 ii=list.begin();
@@ -628,7 +628,7 @@ for(int i=0; ii!=list.end(); ++ii,++i)
 return trafo;
 }
 
-static SparseMat<double> CItr;
+static SparseMat<REAL> CItr;
 static bitvector CItrafo_done;
 static const drt *CIdrt;
 int slaterfile;
@@ -647,13 +647,13 @@ spinfunctions(safs,p,*CIdrt);
 NRVec<slaterdet> slaters=slaterdets(p,CIdrt->electrons(),CIdrt->spin2());
 
 //calculate the block of the trafo matrix
-NRMat<double> trafo=safs_slater(safs,*CIdrt,slaters);
+NRMat<REAL> trafo=safs_slater(safs,*CIdrt,slaters);
 
 //build incrementally the transformation matrix
 //essentially direct sum, but scattered in right index back to original lex. indices in gelfand basis
 int n0=CItr.nrows();
 CItr.incsize(trafo.nrows(),0);
-double tmp;
+REAL tmp;
 SAFS::iterator ptr=safs.begin();
 for(SPMatindex j=0; j<(SPMatindex)trafo.ncols(); ++j, ++ptr)
 	{
@@ -669,7 +669,7 @@ for(int i=0; i<slaters.size(); ++i) slaters[i].put(slaterfile,0);
 
 
 //generation of whole CI vector trafo matrix and slater list
-const SparseMat<double> CItrafo(const int slatlistfile, const drt &d)
+const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d)
 {
 const lexindex cisize=d.cisize();
 CItrafo_done.resize(cisize);
@@ -695,3 +695,44 @@ extern ostream & operator<<(ostream &s, const slaterdet&x)
   return s;
 }
 
+
+///////////////////////////////////////////////////////
+//calculation of the Eij (i<=j) generators from DRT 
+
+//some auxiliary routines and data structures
+static const drt *Edrt;
+static Ugenerators *Eptr;
+
+static void makeEdiagonal(const shavittpath &p)
+{
+//cout << "E_from_DRT path: "<<p.index(*Edrt)<<": " <<p <<endl;
+//note: path elements are stored from the top level down
+const lexindex ket=p.index(*Edrt);
+for(int i=0; i<p.size(); ++i) 
+	{
+	int t = (p[p.size()-1-i]+1)/2;
+	if(t>0) (*Eptr)(i+1,i+1).add(ket,ket,t);
+	}
+}
+
+//main algorithm
+void E_from_DRT(Ugenerators &E, const drt &d)
+{
+const int n=d.orbnum();
+const lexindex cisize=d.cisize();
+
+//statics for recursive routines
+Edrt=&d;
+Eptr=&E;
+
+E.resize(0); //clear old contents
+E.resize(n);
+for(int j=1; j<=n; ++j) for(int i=1; i<=j;++i) E(i,j).resize(cisize,cisize);
+
+//first the easy task of diagonal elements
+//just generate all paths and according to step numbers add contributions to the E's
+if(cisize!= shavitt_gener(d,makeEdiagonal)) laerror("E_from_DRT algorithm error or inconsistent drt data");
+
+//now the nontrivial i<j case
+
+}
