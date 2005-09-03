@@ -191,6 +191,9 @@ for(int i=norb-1; i>=0; --i)
 if(list[0]->next || list[0]->abc.a || list[0]->abc.b ||list[0]->abc.c )
 	laerror("inconsistency in drt generation");
 
+//for consistency it is needed to have also correct lexx at the bottom
+list[0]->lexx=1;
+
 //setup vertex and edge weighting for calculation of lexical indices
 int totentries=0;
 for(int i=1; i<=norb; ++i)
@@ -715,9 +718,111 @@ for(int i=0; i<p.size(); ++i)
 	}
 }
 
-//main algorithm
+//loop segments according to Shavitt IJQCH S12, 5 (1978)
+static double f_one(int b) {return 1.;}
+static double f_mone(int b) {return -1.;}
+static double f_sqrtbb1(int b) {return sqrt(b/(b+1.));}
+static double f_sqrtb1b(int b) {return sqrt((b+1.)/b);}
+static double f_sqrtb2b1(int b) {return sqrt((b+2.)/(b+1.));}
+static double f_sqrtb1b2(int b) {return sqrt((b+1.)/(b+2.));}
+static double f_sqrtx(int b) {return sqrt(b*b-1.)/b;}
+static double f_sqrty(int b) {return sqrt((b+2)*(b+2)-1.)/(b+2);}
+static double f_oneb(int b) {return 1./b;}
+static double f_moneb2(int b) {return -1./(b+2);}
+
+
+typedef struct segment
+	{
+	int bra_b_dif;
+	stepnumber brastep;
+	stepnumber ketstep;
+	double (*factor)(int b);
+	}
+	segment;
+
+static const int Ntops=4;
+static const segment tops[Ntops] = 
+	{ {0,0,2,f_one}, {0,1,3,f_sqrtbb1},{0,0,1,f_one},{0,2,3,f_sqrtb2b1} };
+
+static const int Nbottoms=4;
+static const segment bottoms[Nbottoms] =
+	{ {-1,2,0,f_one}, {-1,3,1,f_sqrtb1b}, {1,1,0,f_one}, {1,3,2,f_sqrtb1b2} };
+
+static const int Nmiddles=10;
+static const segment middles[Nmiddles] =
+{
+	{-1,0,0,f_one},
+	{-1,1,1,f_sqrtx},
+	{-1,2,2,f_mone},
+	{-1,3,3,f_mone},
+	{1,0,0,f_one},
+        {1,1,1,f_mone},
+	{1,2,2,f_sqrty},
+	{1,3,3,f_mone},
+	{-1,2,1,f_oneb},
+	{1,1,2,f_moneb2}
+};
+
+static std::list<lexindex> *upwalk_list;
+static int current_j;
+
+void upwalk_builder(const drtentry *vertex, lexindex l)
+{
+if(vertex==(*Edrt)[Edrt->orbnum()]) //terminate recursion
+	{
+	upwalk_list->push_front(l);
+	return;
+	}
+for(stepnumber s=0; s<4;++s)
+	{
+	const drtentry *vnew=vertex->upchain[s];
+	if(vnew) upwalk_builder(vnew,l+vnew->lexy[s]);
+	}
+}
+
+
+//setup all matrix elements for given loop
+void loop_evaluate(const drtentry *bottomvertex,lexindex loopbra, lexindex loopket, int i, REAL matel)
+{
+//cout <<"loop done: "<< i <<" "<<current_j<<" "<<loopbra<<" "<<loopket<<" "<<matel<<endl;
+
+std::list<lexindex>::iterator upwalk;
+for(upwalk=upwalk_list->begin(); upwalk!=upwalk_list->end(); ++upwalk) //for all upper walks
+	{
+	for(lexindex downwalk=0; downwalk<bottomvertex->lexx; ++downwalk) //lower walks for a consecutive sequence in their lexical numbers
+		(*Eptr)(i,current_j).add(loopbra+ *upwalk + downwalk, loopket+ *upwalk + downwalk, matel);
+	}
+}
+
+
+void loop_builder(const drtentry *oldbra,const drtentry *oldket,lexindex lexbra,lexindex lexket,int i,REAL matel)
+{
+for(int o=0; o<Nbottoms; ++o) //try all possibilities for loop bottoms
+      if(oldbra->abc.b == oldket->abc.b + bottoms[o].bra_b_dif)
+            {
+            const drtentry *bravertex=oldbra->downchain[bottoms[o].brastep];
+            const drtentry *ketvertex=oldket->downchain[bottoms[o].ketstep];
+            if(bravertex && ketvertex && bravertex==ketvertex)
+		loop_evaluate(bravertex,lexbra+oldbra->lexy[bottoms[o].brastep],lexket+oldket->lexy[bottoms[o].ketstep],i,matel*(*bottoms[o].factor)((oldket->abc.b)));
+            }
+
+if(i<=1) return;
+
+for(int o=0; o<Nmiddles; ++o) //try all possibilities for loop middles
+	if(oldbra->abc.b == oldket->abc.b + middles[o].bra_b_dif)
+            {
+            const drtentry *bravertex=oldbra->downchain[middles[o].brastep];
+            const drtentry *ketvertex=oldket->downchain[middles[o].ketstep];
+            if(bravertex && ketvertex)
+                loop_builder(bravertex,ketvertex,lexbra+oldbra->lexy[middles[o].brastep],lexket+oldket->lexy[middles[o].ketstep],i-1,matel*(*middles[o].factor)((oldket->abc.b)));
+            }
+}
+
+
+//main E computation algorithm
 void E_from_DRT(Ugenerators &E, const drt &d)
 {
+int i,j;
 const int n=d.orbnum();
 const lexindex cisize=d.cisize();
 
@@ -727,12 +832,43 @@ Eptr=&E;
 
 E.resize(0); //clear old contents
 E.resize(n);
-for(int j=1; j<=n; ++j) for(int i=1; i<=j;++i) E(i,j).resize(cisize,cisize);
+for(j=1; j<=n; ++j) for(i=1; i<=j;++i) E(i,j).resize(cisize,cisize);
 
-//first the easy task of diagonal elements
+//First the easy task of diagonal elements
 //just generate all paths and according to step numbers add contributions to the E's
 if(cisize!= shavitt_gener(d,makeEdiagonal)) laerror("E_from_DRT algorithm error or inconsistent drt data");
 
-//now the nontrivial i<j case
+//Now the nontrivial i<j case
+//1. Loop over all DRT vertices from top left downto level 2
+//2. Generate all possible upper walks ending in given vertex and their lexical index contributions
+//3. Find all loops possible from allowed segment types starting at given vertex
+//   Calculate the matrix element composed of the factors on the way
+//   Calculate contributions of the loop to bra and ket lexical indices
+//4. For given loop compute bra and ket lexical indicex ranges for possible lower walks (explicit search not necessary) and assign all the equal matrix elements
 
+const drtentry *jvertex;
+for(j=n; j>=2; --j) for(jvertex=d[j]; jvertex!=NULL; jvertex=jvertex->next)
+	{
+	//generate all upper walks ending in jvertex
+	//and compute lexical contributions for them - this is loop-independent
+	//therefore it can be precomputed
+	upwalk_list= new std::list<lexindex>;
+	upwalk_builder(jvertex,0);
+	current_j=j;
+
+	//now generate loops starting from jvertex
+	for(int o=0; o<Ntops; ++o) //try all possibilities for loop tops
+	    {
+	    const drtentry *bravertex=jvertex->downchain[tops[o].brastep];
+	    const drtentry *ketvertex=jvertex->downchain[tops[o].ketstep];
+	    if(bravertex && ketvertex)
+		{
+		REAL f= (*tops[o].factor)(jvertex->abc.b);
+		//now try continuation of the loop - recursive loop builder
+		loop_builder(bravertex,ketvertex,jvertex->lexy[tops[o].brastep],jvertex->lexy[tops[o].ketstep],j-1,f);
+		}
+	    }
+	delete upwalk_list;
+	}
 }
+
