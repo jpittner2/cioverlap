@@ -23,8 +23,9 @@ NRMat<REAL> CIoverlap(
 	const drt &d,
 	int slaterfile, //file descriptor with slater basis
 	int citrfile, //file descriptor with CItrafo matrix
+	int excitlistfile, //file descriptor with list of not neglected excitations
 	bool generateslater=true,
-	const int truncation=5 //neglect overlap of Slater dets differing in more than ... spinorbitals (take into account arbitrary MO swapping)
+	const int truncation=4 //neglect overlap of Slater dets differing in more than ... spinorbitals (take into account arbitrary MO swapping)
 	) 
 {
 int mo=d.orbnum();
@@ -65,6 +66,8 @@ for(int i=0; i<mo; ++i)
 			}
 	bra2ket[i]=jmax;
 	}
+bool needpermute=false;
+for(int i=0; i<mo; ++i) if(bra2ket[i]!=i) {needpermute=true; break;}
 
 //generate and save, or read from files Slater basis and transformation matrix
 //this computation can be done only once and remains constant
@@ -94,21 +97,53 @@ slaterbasis slaters(sl,nelec);
 lseek(slaterfile,0,SEEK_SET);
 slaters.get(slaterfile,false);
 
+//precompute and store in a file a list giving all determinants to consider from given one in the Ssl computation
+//Note: symmetry of non-neglected Ssl entries is not in general present, if the bra2ket permutation has cycles longer than two
+if(generateslater)
+	{
+	lseek(excitlistfile,0,SEEK_SET);
+	NRVec<lexindex> allowedlist(sl);
+	for(lexindex i=0; i<sl; ++i)
+		{
+		lexindex ntot=0;
+        	for(lexindex j=0; j<sl; ++j)
+			if(i==j || slater_excitation(nelec,slaters[i],slaters[j],true)<=truncation)
+				allowedlist[ntot++]=j;
+		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
+		if(ntot*sizeof(lexindex)!=write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
+		}
+	}
+
 //prepare many-particle overlap matrix in the Slater basis
-//@@@ precompute and store in a file a list giving all determinants to consider from given one
 SparseMat<REAL> Ssl(sl,sl);
+slaterdet permuted(nelec);
+lseek(excitlistfile,0,SEEK_SET);
 for(lexindex i=0; i<sl; ++i)
-	for(lexindex j=0; j<=i; ++j) //save on the number of slater_excitation() calls
-		if(i==j || slater_excitation(nelec,slaters[i],slaters[j],true)<=truncation)
+	{
+	lexindex ntot;
+	if(sizeof(lexindex)!=read(excitlistfile,&ntot,sizeof(lexindex))) laerror("read error");
+	for(lexindex jj=0; jj<ntot; ++jj)	
 			{
-			NRMat<REAL> overlaps=submatrix(Smo,nelec,slaters[i],nelec,slaters[j],-1,true,true);
-			Ssl.add(i,j,determinant_destroy(overlaps));
-			if(i!=j)
+			lexindex j;
+			if(sizeof(lexindex)!=read(excitlistfile,&j,sizeof(lexindex))) laerror("read error");
+			lexindex k;
+			if(needpermute)
 				{
-				overlaps=submatrix(Smo,nelec,slaters[j],nelec,slaters[i],-1,true);
-				Ssl.add(j,i,determinant_destroy(overlaps));
+				for(int e=0; e<nelec; ++e) 
+					{
+					permuted[e]=bra2ket[abs(slaters(j,e))-1]+1;
+					if(slaters(j,e)<0) permuted[e]= -permuted[e];
+					}
+				permuted.sort();
+				k=permuted.find(slaters);
+				if(k<0) laerror("permuted slater determinant outside CI");
 				}
+			else
+				k=j;
+			NRMat<REAL> overlaps=submatrix(Smo,nelec,slaters[i],nelec,slaters[k],-1,true,true);
+			Ssl.add(i,k,determinant_destroy(overlaps));
 			}
+	}
 slaters.resize(0,0);// free memory
 
 //contract bras and kets with the overlaps in Slater basis

@@ -73,7 +73,7 @@ extern ostream& operator<<(ostream &s, const paldustab &x);
 
 //note - we might use iterators or STL lists, but let's do it simply the C way here
 //the chaining might be tricky and dependent on the implementation of iterator anyway
-typedef int lexindex;
+typedef unsigned int lexindex;
 
 struct drtentry
 	{
@@ -132,11 +132,13 @@ extern ostream& operator<<(ostream &o, const shavittpath &s);
 extern lexindex shavitt_gener(const drt &d, void (*process)(const shavittpath &));
 
 //calculation of matrix elements of E's in the drt-shavitt path representation
-extern void E_from_DRT(Ugenerators &E, const drt &drt);
+extern unsigned int E_from_DRT(Ugenerators &E, const drt &drt);
 
 //conversion of a CI vector from the drt==gelfand basis to slater determinants
 
 typedef short spinorbindex; // - sign == beta, char would limit to 128 orbitals
+
+typedef NRMat<spinorbindex> slaterbasis;
 
 class slaterdet : public NRVec<spinorbindex>
 	{
@@ -145,7 +147,19 @@ public:
 	slaterdet(const int nelec) : NRVec<spinorbindex>(nelec) {};
 	slaterdet(const slaterdet &rhs) : NRVec<spinorbindex>(rhs) {};
 	const int electrons() const {return nn;};
+	void sort(); //get orbital numbers in ascending order and alpha followed by beta for double occupation
+	lexindex find(const slaterbasis &slbasis) const; //assuming already sorted, is not checked!
 	};
+
+
+//compute mutual excitation of two slater determinants, optionally assume that
+//the orbital indices (spinorbital up to a sign) are sorted in an ascending order
+extern int slater_excitation(const int nelec, const spinorbindex *bra, const spinorbindex *ket, const bool assumesorted,const spinorbindex norb=0);
+inline int slater_excitation(const slaterdet &bra, const slaterdet &ket, const bool assumesorted, const spinorbindex norb=0) 
+	{
+	if(bra.size()!=ket.size()) return -1;
+	return slater_excitation(bra.size(),(const spinorbindex *)bra, (const spinorbindex *)ket, assumesorted,norb);
+	}
 
 extern ostream & operator<<(ostream &s, const slaterdet&x);
 
@@ -167,9 +181,8 @@ extern const NRMat<REAL> safs_slater(std::list<shavittpath> &list, const drt &d,
 //posssibly they store explicitly only "internal" part of DRT, take this into account...
 
 //generate sparse matrix for the whole CI vector trafo and the basis of slater dets
-//? will need an array of flags to note the already processed safs
 //will we correctly generate all lex. paths from an imported drt? hope yes!
-
+//rows are in Slater basis, columns in Gelfand (DRT) basis
 extern const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d); 
 
 
