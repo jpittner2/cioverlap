@@ -13,6 +13,7 @@
 #include "drt.h"
 
 
+//suitable for small cis, we do not care much about memory needs, just try not to really waste
 NRMat<REAL> CIoverlap(
 	const NRMat<REAL> &bras, //CIsize x n
 	const NRMat<REAL> &kets, //CIsize x m
@@ -67,9 +68,9 @@ for(int i=0; i<mo; ++i)
 
 //generate and save, or read from files Slater basis and transformation matrix
 //this computation can be done only once and remains constant
-slaterbasis slaters;
-SparseMat<REAL> citrafo;
 lexindex sl;
+NRMat<REAL> brasl, ketsl;
+SparseMat<REAL> citrafo;
 if(generateslater)
 	{
 	citrafo=CItrafo(slaterfile,d);
@@ -81,19 +82,41 @@ else
 	citrafo.get(citrfile,true);
 	if(citrafo.ncols()!=ci) laerror("inconsistent dimension of citrafo");
 	}
-sl=citrafo.nrows();
-lseek(slaterfile,0,SEEK_SET);
-slaters.resize(sl,nelec);
-slaters.get(slaterfile,false);
 
 //transform CI vectors to the Slater basis
+brasl=citrafo*bras;
+ketsl=citrafo*kets;
+sl=citrafo.nrows();
+citrafo.resize(0,0); //free memory
+
+//read the slater basis into memory
+slaterbasis slaters(sl,nelec);
+lseek(slaterfile,0,SEEK_SET);
+slaters.get(slaterfile,false);
 
 //prepare many-particle overlap matrix in the Slater basis
+//@@@ precompute and store in a file a list giving all determinants to consider from given one
+SparseMat<REAL> Ssl(sl,sl);
+for(lexindex i=0; i<sl; ++i)
+	for(lexindex j=0; j<=i; ++j) //save on the number of slater_excitation() calls
+		if(i==j || slater_excitation(nelec,slaters[i],slaters[j],true)<=truncation)
+			{
+			NRMat<REAL> overlaps=submatrix(Smo,nelec,slaters[i],nelec,slaters[j],-1,true,true);
+			Ssl.add(i,j,determinant_destroy(overlaps));
+			if(i!=j)
+				{
+				overlaps=submatrix(Smo,nelec,slaters[j],nelec,slaters[i],-1,true);
+				Ssl.add(j,i,determinant_destroy(overlaps));
+				}
+			}
+slaters.resize(0,0);// free memory
 
 //contract bras and kets with the overlaps in Slater basis
-
+NRMat<REAL> tmp=Ssl*ketsl;
+ketsl.resize(0,0); //free memory
+Ssl.resize(0,0);//free memory
 NRMat<REAL> result(bras.ncols(),kets.ncols());
-
+result.gemm(0.,brasl,'t',tmp,'n',1.);
 return result;
 }
 

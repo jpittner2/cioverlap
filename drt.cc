@@ -313,7 +313,7 @@ for(int i=0; i<nn; ++i)
 	{
 	s+= p->lexy[v[i]];
 	p= p->downchain[v[i]];
-	if(!p) return -1; //no such path exists in DRT
+	if(!p) return (lexindex) -1; //no such path exists in DRT
 	}
 return s;
 }
@@ -780,15 +780,18 @@ for(stepnumber s=0; s<4;++s)
 	}
 }
 
+static unsigned int N_loops;
 
-//setup all matrix elements for given loop
+//setup all matrix elements for given loop considering all possible upper and lower walks
 void loop_evaluate(const drtentry *bottomvertex,lexindex loopbra, lexindex loopket, int i, REAL matel)
 {
+N_loops++;
 //cout <<"loop done: "<< i <<" "<<current_j<<" "<<loopbra<<" "<<loopket<<" "<<matel<<endl;
 
 std::list<lexindex>::iterator upwalk;
 for(upwalk=upwalk_list->begin(); upwalk!=upwalk_list->end(); ++upwalk) //for all upper walks
 	{
+	//cout <<"upwalk contribution "<<*upwalk<<endl;
 	for(lexindex downwalk=0; downwalk<bottomvertex->lexx; ++downwalk) //lower walks for a consecutive sequence in their lexical numbers
 		(*Eptr)(i,current_j).add(loopbra+ *upwalk + downwalk, loopket+ *upwalk + downwalk, matel);
 	}
@@ -819,10 +822,11 @@ for(int o=0; o<Nmiddles; ++o) //try all possibilities for loop middles
 }
 
 
-//main E computation algorithm
-void E_from_DRT(Ugenerators &E, const drt &d)
+//main GUGA E generator matrix element computation algorithm
+unsigned int E_from_DRT(Ugenerators &E, const drt &d)
 {
 int i,j;
+N_loops=0;
 const int n=d.orbnum();
 const lexindex cisize=d.cisize();
 
@@ -870,5 +874,51 @@ for(j=n; j>=2; --j) for(jvertex=d[j]; jvertex!=NULL; jvertex=jvertex->next)
 	    }
 	delete upwalk_list;
 	}
+return N_loops;
 }
 
+
+int slater_excitation(const int nelec, const spinorbindex *bra, const spinorbindex *ket, const bool assumesorted, const spinorbindex norb)
+{
+int ndiff;
+if(assumesorted) //this algorithm should be a bit faster and does not need any allocation
+	{
+	int ib=0; int ik=0;
+	ndiff=nelec; //assume all is different and subtract on matches
+	while(ib<nelec && ik <nelec)
+		{
+		if(abs(bra[ib])==abs(ket[ik]))
+			{
+			if(bra[ib]==ket[ik]) {ib++; ik++; ndiff--;} //matches
+			else
+				{
+				//advance the alpha one and proceed
+				if(ib<nelec && bra[ib]>0) ib++;
+				if(ik<nelec && ket[ik]>0) ik++;
+				}
+			}
+		else
+			{
+			//try to find at least same orbital regardless of spin and proceed
+			while(ib<nelec && abs(bra[ib])< abs(ket[ik])) ib++;
+			while(ik<nelec && abs(ket[ik])<abs(bra[ib])) ik++;
+			}
+		}
+	}
+else //straightforward occupation count algorithm
+	{
+	if(norb<=0) laerror("algorithm requires to know number of orbitals");
+	NRVec<char> occ(2*norb+1);
+	occ=0;
+	for(int i=0; i<nelec; ++i) 
+		{
+		occ[norb+bra[i]]++; 
+		occ[norb+ket[i]]--;
+		}
+	ndiff=0;
+	for(int i= -norb; i<=norb; ++i) if(occ[norb+i]) ndiff++;
+	if(ndiff&1) laerror("inconsistency in slater_excitations");
+	ndiff/=2;
+	}
+return ndiff;
+}
