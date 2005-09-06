@@ -6,6 +6,7 @@
 #include "vec.h"
 #include "gelfand.h"
 
+
 typedef index4type orbindex;
 
 struct abcrow;
@@ -73,7 +74,7 @@ extern ostream& operator<<(ostream &s, const paldustab &x);
 
 //note - we might use iterators or STL lists, but let's do it simply the C way here
 //the chaining might be tricky and dependent on the implementation of iterator anyway
-typedef unsigned int lexindex;
+typedef int lexindex;
 
 struct drtentry
 	{
@@ -139,13 +140,16 @@ extern unsigned int E_from_DRT(Ugenerators &E, const drt &drt);
 typedef short spinorbindex; // - sign == beta, char would limit to 128 orbitals
 
 typedef NRMat<spinorbindex> slaterbasis;
-
+extern int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y);
 class slaterdet : public NRVec<spinorbindex>
 	{
 public:
 	slaterdet() : NRVec<spinorbindex>() {};
 	slaterdet(const int nelec) : NRVec<spinorbindex>(nelec) {};
 	slaterdet(const slaterdet &rhs) : NRVec<spinorbindex>(rhs) {};
+	int compare(const slaterdet &rhs);
+	bool operator>(const slaterdet &rhs) {return compareslaterdet(nn,v,rhs.v)>0;};
+	bool operator<(const slaterdet &rhs) {return compareslaterdet(nn,v,rhs.v)<0;};
 	const int electrons() const {return nn;};
 	void sort(); //get orbital numbers in ascending order and alpha followed by beta for double occupation
 	lexindex find(const slaterbasis &slbasis) const; //assuming already sorted, is not checked!
@@ -183,7 +187,7 @@ extern const NRMat<REAL> safs_slater(std::list<shavittpath> &list, const drt &d,
 //generate sparse matrix for the whole CI vector trafo and the basis of slater dets
 //will we correctly generate all lex. paths from an imported drt? hope yes!
 //rows are in Slater basis, columns in Gelfand (DRT) basis
-extern const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d); 
+extern const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d, const bool sortit=false); 
 
 
 #endif

@@ -1,6 +1,9 @@
 #include "drt.h"
 #include <ext/hash_map>
+#include <unistd.h>
 #include "bitvector.h"
+#include "qsort.h"
+
 using namespace __gnu_cxx; //needed for the gnu extensions to stl
 
 Partition::Partition(const abcrow &abc) : NRVec<int>(0,abc.a+abc.b+abc.c)
@@ -222,7 +225,7 @@ for(int i=1; i<=norb; ++i)
 //verify the number of entries vs. shavitt formula
 //int e=min(toprow.a,toprow.c);
 //int nabc=(toprow.a+1)*(toprow.c+1)*(toprow.b+1+e/2)-(e+2)*(e+1)*e/6;
-//@@@ this formula as taken from Matsen-Pauncz book is wrong
+//this formula as taken from Matsen-Pauncz book is wrong - probably some misprint there
 }
 
 
@@ -671,8 +674,23 @@ for(int i=0; i<slaters.size(); ++i) slaters[i].put(slaterfile,0);
 }
 
 
+//sorting helpers
+static SPMatindex *permbase;
+static slaterbasis *sldetbase;
+static int nelectrons;
+static int slbascmp(int i, int j)
+{
+return compareslaterdet(nelectrons,(*sldetbase)[permbase[i]],(*sldetbase)[permbase[j]]);
+}
+
+static void slbasswap(int i, int j)
+{
+SPMatindex t=permbase[i]; permbase[i]=permbase[j]; permbase[j]=t;
+}
+
+
 //generation of whole CI vector trafo matrix and slater list
-const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d)
+const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d, const bool sortit)
 {
 const lexindex cisize=d.cisize();
 CItrafo_done.resize(cisize);
@@ -686,6 +704,26 @@ if(cisize!= shavitt_gener(d,shavitt_CItrafo)) laerror("CItrafo algorithm error o
 
 if(CItr.ncols()!=(SPMatindex)cisize) laerror("CItrafo algorithm error");
 
+//optionally resort the slater basis into lex order, transform the trafo matrix indexing
+if(sortit)
+	{
+	lseek(slaterfile,0,SEEK_SET);
+	slaterbasis slaters(CItr.nrows(),d.electrons());
+	slaters.get(slaterfile,false);
+
+	NRVec<SPMatindex> perm(CItr.nrows());
+	for(lexindex i=0; i<(lexindex)CItr.nrows(); ++i) perm[i]=i;
+	sldetbase=&slaters;
+	permbase=&perm[0];
+	nelectrons=d.electrons();
+	genqsort(0,(int)CItr.nrows()-1,slbascmp,slbasswap);
+
+	CItr.permuterows(perm);
+	lseek(slaterfile,0,SEEK_SET);
+	for(lexindex i=0; i<(lexindex)CItr.nrows(); ++i)
+		if(d.electrons()*(int)sizeof(spinorbindex) != write(slaterfile, slaters[perm[i]] ,d.electrons()*sizeof(spinorbindex))) laerror("write error in CItrafo");
+	}
+
 return CItr;
 }
 
@@ -696,6 +734,38 @@ extern ostream & operator<<(ostream &s, const slaterdet&x)
   n = x.size();
   for(i=0; i<n; i++) s << x[i] << (i == n-1 ? '\n' : ' ');
   return s;
+}
+
+static spinorbindex *slbase;
+static void slswap(const int i, const int j) {spinorbindex t=slbase[i]; slbase[i]=slbase[j]; slbase[j]=t;}
+static int slcmp(const int i, const int j) {return slbase[i]-slbase[j];}
+void slaterdet::sort()
+{
+int i;
+for(i=0; i<nn; ++i) v[i]= v[i]<0? -2*v[i]+1:2*v[i];
+slbase=v;
+genqsort(0,nn-1,slcmp,slswap);
+for(i=0; i<nn; ++i) v[i]= v[i]&1? -(v[i]>>1) : v[i]>>1 ;
+}
+
+int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y)
+{
+int d=0;
+for(int i=0; i<n; ++i)
+	{
+	int xx= x[i]<0? -2*x[i]+1:2*x[i];
+	int yy= y[i]<0? -2*y[i]+1:2*y[i];
+	d=xx-yy;
+	if(d) return d;
+	}
+return d;
+}
+
+
+//find index of given det in the basis. det is assumed sort()ed
+lexindex slaterdet::find(const slaterbasis &slbasis) const
+{
+//@@@ define a general bisection search and interpolation search templates
 }
 
 
