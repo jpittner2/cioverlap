@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include "bitvector.h"
 #include "qsort.h"
+#include "bisection.h"
 
 using namespace __gnu_cxx; //needed for the gnu extensions to stl
 
@@ -674,6 +675,21 @@ for(int i=0; i<slaters.size(); ++i) slaters[i].put(slaterfile,0);
 }
 
 
+int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y)
+{
+int d=0;
+
+for(int i=0; i<n; ++i)
+	{
+	int xx= x[i]<0? -2*x[i]+1:2*x[i];
+	int yy= y[i]<0? -2*y[i]+1:2*y[i];
+	d=xx-yy;
+	if(d) return d;
+	}
+return d;
+}
+
+
 //sorting helpers
 static SPMatindex *permbase;
 static slaterbasis *sldetbase;
@@ -748,24 +764,17 @@ genqsort(0,nn-1,slcmp,slswap);
 for(i=0; i<nn; ++i) v[i]= v[i]&1? -(v[i]>>1) : v[i]>>1 ;
 }
 
-int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y)
+static int nelectr;
+static int compareslaterdet2(const spinorbindex *x, const spinorbindex *y)
 {
-int d=0;
-for(int i=0; i<n; ++i)
-	{
-	int xx= x[i]<0? -2*x[i]+1:2*x[i];
-	int yy= y[i]<0? -2*y[i]+1:2*y[i];
-	d=xx-yy;
-	if(d) return d;
-	}
-return d;
+return compareslaterdet(nelectr,x,y);
 }
 
-
-//find index of given det in the basis. det is assumed sort()ed
+//find index of given det in the basis. det is assumed sort()ed, basis elementwise sort()ed and lexically ordered
 lexindex slaterdet::find(const slaterbasis &slbasis) const
 {
-//@@@ define a general bisection search and interpolation search templates
+nelectr=slbasis.ncols();
+return bisection_find((lexindex)0,(lexindex)slbasis.nrows(),v,&slbasis(0,0),nelectr,compareslaterdet2);
 }
 
 
