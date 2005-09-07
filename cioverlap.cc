@@ -76,14 +76,14 @@ NRMat<REAL> brasl, ketsl;
 SparseMat<REAL> citrafo;
 if(generateslater)
 	{
-	citrafo=CItrafo(slaterfile,d);
+	citrafo=CItrafo(slaterfile,d,true);
 	citrafo.put(citrfile,true);
 	}
 else
 	{
 	lseek(citrfile,0,SEEK_SET);
 	citrafo.get(citrfile,true);
-	if(citrafo.ncols()!=ci) laerror("inconsistent dimension of citrafo");
+	if((lexindex)citrafo.ncols()!=ci) laerror("inconsistent dimension of citrafo");
 	}
 
 //transform CI vectors to the Slater basis
@@ -110,7 +110,7 @@ if(generateslater)
 			if(i==j || slater_excitation(nelec,slaters[i],slaters[j],true)<=truncation)
 				allowedlist[ntot++]=j;
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
-		if(ntot*sizeof(lexindex)!=write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
+		if(ntot*(lexindex)sizeof(lexindex)!=write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
 		}
 	}
 
@@ -127,16 +127,25 @@ for(lexindex i=0; i<sl; ++i)
 			lexindex j;
 			if(sizeof(lexindex)!=read(excitlistfile,&j,sizeof(lexindex))) laerror("read error");
 			lexindex k;
-			if(needpermute)
+			if(needpermute) //only general need in principle
 				{
+				bool waspermuted=false;
 				for(int e=0; e<nelec; ++e) 
 					{
-					permuted[e]=bra2ket[abs(slaters(j,e))-1]+1;
-					if(slaters(j,e)<0) permuted[e]= -permuted[e];
+					spinorbindex ee=slaters(j,e);
+					permuted[e]=bra2ket[abs(ee)-1]+1;
+					if(ee<0) permuted[e]= -permuted[e];
+					if(permuted[e]!=ee) waspermuted=true;
 					}
-				permuted.sort();
-				k=permuted.find(slaters);
-				if(k<0) laerror("permuted slater determinant outside CI");
+				if(waspermuted) permuted.sort();
+				
+				if(waspermuted)
+					{
+					k=permuted.find(slaters); 
+					if(k<0) laerror("permuted slater determinant outside CI");
+					}
+				else
+					k=j;
 				}
 			else
 				k=j;
