@@ -674,6 +674,23 @@ for(SPMatindex j=0; j<(SPMatindex)trafo.ncols(); ++j, ++ptr)
 for(int i=0; i<slaters.size(); ++i) slaters[i].put(slaterfile,0);
 }
 
+typedef double SLdist; //float might give underflow problems for many electrons
+
+SLdist distslaterdet(const int n, const int norbitals, const spinorbindex *x, const spinorbindex *y)
+{
+SLdist scale=2;
+
+for(int i=0; i<n; ++i)
+	{
+	int xx= x[i]<0? -2*x[i]-1:2*x[i]-2;
+	int yy= y[i]<0? -2*y[i]-1:2*y[i]-2;
+	//this ranges from 0 to 2*norbitals-1
+	int d=xx-yy;
+	if(d) return d*scale/(2*norbitals);;
+	scale/=2;
+	}
+return 0;
+}
 
 int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y)
 {
@@ -764,17 +781,24 @@ genqsort(0,nn-1,slcmp,slswap);
 for(i=0; i<nn; ++i) v[i]= v[i]&1? -(v[i]>>1) : v[i]>>1 ;
 }
 
-static int nelectr;
-static int compareslaterdet2(const spinorbindex *x, const spinorbindex *y)
+static int nelectr,norbitals;
+static SLdist distslaterdet2(const spinorbindex *x, const spinorbindex *y)
+{
+return distslaterdet(nelectr,norbitals,x,y);
+}
+
+static int comparslaterdet2(const spinorbindex *x, const spinorbindex *y)
 {
 return compareslaterdet(nelectr,x,y);
 }
 
 //find index of given det in the basis. det is assumed sort()ed, basis elementwise sort()ed and lexically ordered
-lexindex slaterdet::find(const slaterbasis &slbasis) const
+lexindex slaterdet::find(const slaterbasis &slbasis, const int norbital) const
 {
 nelectr=slbasis.ncols();
-return bisection_find((lexindex)0,(lexindex)slbasis.nrows(),v,&slbasis(0,0),nelectr,compareslaterdet2);
+norbitals=norbital;
+if(norbital==0) return bisection_find((lexindex)0,(lexindex)slbasis.nrows(),v,&slbasis(0,0),nelectr,comparslaterdet2);
+else return interpolation_find((lexindex)0,(lexindex)slbasis.nrows(),v,&slbasis(0,0),nelectr,distslaterdet2);
 }
 
 
