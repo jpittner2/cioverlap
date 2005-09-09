@@ -12,6 +12,37 @@
 #include "gelfand.h"
 #include "drt.h"
 
+template<class MAT, class INDEX>
+const NRMat<typename LA_traits<MAT>::elementtype> slatersubmatrix(const MAT a, const int nactive, const INDEX rows, const INDEX cols, const int ncore)
+{
+int ncore2=2*ncore;
+NRMat<typename LA_traits<MAT>::elementtype> r(nactive+ncore2,nactive+ncore2);
+
+//core-core block
+for(int i=0; i<ncore2; ++i)
+	for(int j=0; j<ncore2; ++j)
+		{
+		r(i,j) = (i^j)&1 ? 0 : a(i/2,j/2);
+		}
+
+//core-active and active-core
+for(int i=0; i<ncore2; ++i)
+	for(int j=0; j<nactive; ++j)
+		{
+		int si= i&1? -1:1;
+		int sj= j&1? -1:1;
+		r(i,ncore2+j) = si*cols[j]<0 ? 0. : a(i/2,abs(cols[j])+ncore-1);
+		r(ncore2+i,j) = sj*rows[i]<0 ? 0. : a(abs(rows[i])+ncore-1,j/2);
+		}
+
+//active-active block
+for(int i=0; i<nactive; ++i)
+        for(int j=0; j<nactive; ++j)
+                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
+return r;
+}
+
+
 
 //suitable for small cis, we do not care much about memory needs, just try not to really waste
 NRMat<REAL> CIoverlap(
@@ -24,11 +55,14 @@ NRMat<REAL> CIoverlap(
 	int slaterfile, //file descriptor with slater basis
 	int citrfile, //file descriptor with CItrafo matrix
 	int excitlistfile, //file descriptor with list of not neglected excitations
+        const int ncore=0,
+        const int ndiscarded=0,
 	bool generateslater=true,
 	const int truncation=4 //neglect overlap of Slater dets differing in more than ... spinorbitals (take into account arbitrary MO swapping)
 	) 
 {
 int mo=d.orbnum();
+int motot=mo+ncore+ndiscarded;
 lexindex ci=d.cisize();
 int ao=braLCAO.ncols();
 int nelec=d.electrons();
@@ -36,14 +70,14 @@ int nelec=d.electrons();
 //consistency checks
 if(ao!=ketLCAO.ncols()
 || 2*ao!=Sraw.nrows()
-|| mo!=braLCAO.nrows()
-|| mo!=ketLCAO.nrows()
+|| motot!=braLCAO.nrows()
+|| motot!=ketLCAO.nrows()
 || ci!=(lexindex)bras.nrows()
 || ci!=(lexindex)kets.nrows()
   ) laerror("inconsistent dimensions in CIoverlap");
 
 //calculate one-particle overlaps in the MO basis
-NRMat<REAL> Smo(mo,mo);
+NRMat<REAL> Smo(motot,motot);
 {
 NRMat<REAL> Sao(ao,ao);
 for(int i=0; i<ao; ++i) for(int j=0; j<ao; ++j) Sao(i,j)=Sraw(i,j+ao);
@@ -53,12 +87,12 @@ Smo= braLCAO * tmp;
 }
 
 //find out largest overlap mapping between bra and ket MOs for later need
-NRVec<int> bra2ket(mo);
-for(int i=0; i<mo; ++i)
+NRVec<int> bra2ket(motot);
+for(int i=0; i<motot; ++i)
 	{
 	int jmax= -1;
 	REAL smax= -1.;
-	for(int j=0; j<mo; ++j)
+	for(int j=0; j<motot; ++j)
 		if(abs(Smo(i,j)) > smax)
 			{
 			jmax=j;
@@ -67,7 +101,11 @@ for(int i=0; i<mo; ++i)
 	bra2ket[i]=jmax;
 	}
 bool needpermute=false;
-for(int i=0; i<mo; ++i) if(bra2ket[i]!=i) {needpermute=true; break;}
+for(int i=ncore; i<mo-ndiscarded; ++i) if(bra2ket[i]!=i) 
+	{
+	needpermute=true;
+	if(bra2ket[i]<ncore||bra2ket[i]>=mo-ndiscarded) laerror("MO swap outside of active space occured");
+	}
 
 //generate and save, or read from files Slater basis and transformation matrix
 //this computation can be done only once and remains constant
@@ -133,7 +171,7 @@ for(lexindex i=0; i<sl; ++i)
 				for(int e=0; e<nelec; ++e) 
 					{
 					spinorbindex ee=slaters(j,e);
-					permuted[e]=bra2ket[abs(ee)-1]+1;
+					permuted[e]=bra2ket[ncore+abs(ee)-1]-ncore+1;
 					if(ee<0) permuted[e]= -permuted[e];
 					if(permuted[e]!=ee) waspermuted=true;
 					}
@@ -149,7 +187,7 @@ for(lexindex i=0; i<sl; ++i)
 				}
 			else
 				k=j;
-			NRMat<REAL> overlaps=submatrix(Smo,nelec,slaters[i],nelec,slaters[k],-1,true,true);
+			NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore);
 			Ssl.add(i,k,determinant_destroy(overlaps));
 			}
 	}
