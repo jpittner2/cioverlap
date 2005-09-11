@@ -87,25 +87,15 @@ return(-1);
 void gelfpat::weight(gelfweight &w) const
 {
 if(w.size()!=nn) laerror("incompatible dimensions in gelfpat::weight");
-register int i,j,sh,sl=0;
+register int sh,sl;
 
-for(i=nn; i>0; i--)
+sl=0;
+for(int i=1; i<=nn; ++i)
         {
-        if(i==nn)
-                {
-                sh=0;
-                for(j=1;j<=i;j++) sh+= (*this)(j,i);//rely on inline and constant subexpression elimination by the compiler
-                }
-        else sh=sl;
-        if(i==1) sl=0;
-        else
-                {
-                sl=0;
-                for(j=1; j<i; j++) sl+= (*this)(j,i-1); //rely on inline and constant subexpression elimination by the compiler
-                }
+        sh=0; for(int j=1;j<=i;j++) sh+= (*this)(j,i);
         w[i] = sh-sl;
+	sl=sh;
         }
-
 }
 
 #define MAXFACT 170
@@ -192,6 +182,7 @@ int SRirrepdim(const Partition p)
   return r_tabenum;
 }
 
+
 //calculations of elementary and non-elementary generator matrix elements
 void calcelemgen(Ugenerators &E,int i, NRVec<gelfpat> &gelfbasis,int ket,gelfpat &gwork)
 /*gwork is a current working pattern - copy of basis[ket], to avoid local malloc call, must be modified and at the end reset to its original shape */
@@ -252,11 +243,12 @@ for(j=1;j<=i;j++)
 }
 
 
+
 //calculate the matrix elements of remaining generators (1-particle CI coupling coefficients)
 void calcothergen(Ugenerators &E,const int n)
 {
-/*calculate other raising generators from commutation rules 13.47 in Spin eigenf.*/
-/*diagonal and elementary raising ones must have been done already*/
+//calculate other raising generators from commutation rules 13.47 in Spin eigenf.
+//diagonal and elementary raising ones must have been done already
 int i,j;
 for(i=1; i<=n-2;i++)
     for(j=i+1; j<n; j++)
@@ -435,7 +427,7 @@ for(*var = h; *var >= l; (*var)--)
 }
 
 
-
+//generates the gelfand basis and calculates matrix elements of U generators
 int gelfpat_gener(const gelfpat &g, NRVec<gelfpat> *gelfbasis, Ugenerators *E)
 {
 gelfwork |= g;

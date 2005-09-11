@@ -119,7 +119,7 @@ public:
 	shavittpath(const int n) : NRVec<stepnumber> (n) {};
 	shavittpath(const shavittpath &rhs) : NRVec<stepnumber>(rhs) {};
 	explicit shavittpath(const paldustab &p);
-	void weight(gelfweight &w) const; //calculate its weight
+	void weight(gelfweight &w, const bool reversed=false) const; //calculate its weight
 	//operator== inherited, comparisons are in lexicographic gelfand order
 	const bool operator>(const shavittpath &rhs) const {return memcmp(v,rhs.v,nn*sizeof(stepnumber)) <0;};
 	const bool operator<(const shavittpath &rhs) const {return memcmp(v,rhs.v,nn*sizeof(stepnumber)) >0;};
@@ -133,13 +133,20 @@ extern ostream& operator<<(ostream &o, const shavittpath &s);
 extern lexindex shavitt_gener(const drt &d, void (*process)(const shavittpath &));
 
 //calculation of matrix elements of E's in the drt-shavitt path representation
-extern unsigned int E_from_DRT(Ugenerators &E, const drt &drt);
+extern unsigned int E_from_DRT(Ugenerators &E, const drt &drt, const bool inverselex=false);
 
 //conversion of a CI vector from the drt==gelfand basis to slater determinants
 
 typedef short spinorbindex; // - sign == beta, char would limit to 128 orbitals
 
-typedef NRMat<spinorbindex> slaterbasis;
+class slaterbasis : public NRMat<spinorbindex> 
+	{
+public:
+	slaterbasis() : NRMat<spinorbindex>() {};
+	slaterbasis(const int n, const int m) : NRMat<spinorbindex>(n,m) {};
+	const NRVec<int> range();
+	};
+
 extern int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y);
 class slaterdet : public NRVec<spinorbindex>
 	{
@@ -152,7 +159,8 @@ public:
 	bool operator<(const slaterdet &rhs) {return compareslaterdet(nn,v,rhs.v)<0;};
 	const int electrons() const {return nn;};
 	void sort(); //get orbital numbers in ascending order and alpha followed by beta for double occupation
-	lexindex find(const slaterbasis &slbasis) const; //assuming already sorted, is not checked!
+	lexindex find(const slaterbasis &slbasis, const NRVec<int> *slrange=NULL) const; //assuming already sorted, is not checked!
+		//if ranges of allowed orbital numbers at different positions are available, interpolation search can be done
 	};
 
 
@@ -179,6 +187,10 @@ extern REAL slatercoef(const shavittpath &p, const drt &d, const slaterdet &s);
 //generate little dense matrix of transformations from safs to dets for a fixed weight
 extern const NRMat<REAL> safs_slater(std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters);
 
+//@@@implement generation of DRT with limited excitation level for an external (bottom) part
+
+//@@@implement loop algorithm for two-body coupling constants, in a form suitable for integral-driven Hamilonian build or direct CI
+
 //@@@implement the import of the columbus truncated-CI drt
 //to make it independent on our little fci
 //if the import includes the lexy values, the index() should automatically work also for a general truncated CI
@@ -187,7 +199,7 @@ extern const NRMat<REAL> safs_slater(std::list<shavittpath> &list, const drt &d,
 //generate sparse matrix for the whole CI vector trafo and the basis of slater dets
 //will we correctly generate all lex. paths from an imported drt? hope yes!
 //rows are in Slater basis, columns in Gelfand (DRT) basis
-extern const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d, const bool sortit=false); 
+extern const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d, const int sortdirection=0, const bool inverselex=false); 
 
 
 #endif

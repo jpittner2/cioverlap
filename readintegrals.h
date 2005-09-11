@@ -5,4 +5,6 @@
 
 typedef index4type packedindex[sizeof(int)/sizeof(unsigned char)]; //check for 64-bit architecture
 
-extern int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore, bool incl2el=1);
+typedef enum interface {aces2,ascii,columbus} interface;
+
+extern int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore, interface source, const bool incl2el=1, const bool inverseorb=true);

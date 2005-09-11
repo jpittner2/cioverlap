@@ -4,8 +4,11 @@
 #include "bitvector.h"
 #include "qsort.h"
 #include "bisection.h"
+#include "permutation.h"
 
 using namespace __gnu_cxx; //needed for the gnu extensions to stl
+
+#include "options.h"
 
 Partition::Partition(const abcrow &abc) : NRVec<int>(0,abc.a+abc.b+abc.c)
 {int i= -1; 
@@ -302,10 +305,11 @@ return o;
 }
 
 
-void shavittpath::weight(gelfweight &w) const
+void shavittpath::weight(gelfweight &w, const bool reversed) const
 {
 if(nn != w.size()) laerror("incompatible DRT, weight, and Shavitt path");
-for(int i=0; i<nn; ++i) w[i+1] = (v[nn-1-i]+1)/2;
+if(reversed) for(int i=0; i<nn; ++i) w[i+1] = (v[i]+1)/2;
+else for(int i=0; i<nn; ++i) w[i+1] = (v[nn-1-i]+1)/2;
 }
 
 
@@ -346,7 +350,10 @@ for(int i=0; i<4; ++i)
         workpath[drt_norb-1-level]=i;
         shavitt_gen(level-1,vertex->downchain[i]);
         }
+
 }
+
+
 
 lexindex shavitt_gener(const drt &d, void (*process)(const shavittpath &))
 { 
@@ -639,10 +646,16 @@ static SparseMat<REAL> CItr;
 static bitvector CItrafo_done;
 static const drt *CIdrt;
 int slaterfile;
+static bool useinverselex;
 
 static void shavitt_CItrafo(const shavittpath &p)
 {
-cout << "path: "<<p.index(*CIdrt)<<": " <<p <<endl;
+if(debug) 
+	{
+	gelfweight pw(p.size());
+	p.weight(pw);
+	cout << "path: "<<p.index(*CIdrt)<<": " <<p << " : weight " <<pw<<endl;
+	}
 if(CItrafo_done[p.index(*CIdrt)]) return;
 
 //generate all spin adapted functions with the same weight
@@ -667,7 +680,7 @@ for(SPMatindex j=0; j<(SPMatindex)trafo.ncols(); ++j, ++ptr)
 	lexindex ind=ptr->index(*CIdrt);
 	CItrafo_done.set(ind);//delete from list to be done
 	for(SPMatindex i=0; i<(SPMatindex)trafo.nrows(); ++i)
-		if((tmp=trafo(i,j))!=0.) CItr.add(n0+i,ind,tmp);
+		if((tmp=trafo(i,j))!=0.) CItr.add(n0+i,useinverselex? (*CIdrt).cisize()-1-ind : ind ,tmp);
 	}
 
 //append the slater list into the file
@@ -676,20 +689,46 @@ for(int i=0; i<slaters.size(); ++i) slaters[i].put(slaterfile,0);
 
 typedef double SLdist; //float might give underflow problems for many electrons
 
-SLdist distslaterdet(const int n, const int norbitals, const spinorbindex *x, const spinorbindex *y)
+//is not good measure, the interpolation search can even be slower than bisection
+SLdist distslaterdet(const int n, const int *range, const spinorbindex *x, const spinorbindex *y)
 {
-SLdist scale=2;
+SLdist scale=1;
+SLdist r=0;
+
+/*
+cout <<"comparing \n";
+for(int i=0; i<n; ++i) cout <<x[i]<<" ";
+cout <<"\nand \n";
+for(int i=0; i<n; ++i) cout <<y[i]<<" ";
+cout <<"\n";
+*/
 
 for(int i=0; i<n; ++i)
 	{
-	int xx= x[i]<0? -2*x[i]-1:2*x[i]-2;
-	int yy= y[i]<0? -2*y[i]-1:2*y[i]-2;
-	//this ranges from 0 to 2*norbitals-1
-	int d=xx-yy;
-	if(d) return d*scale/(2*norbitals);;
-	scale/=2;
+	if(range[i]>0) //in limited CI some orbitals might be always occ.
+		{
+		int xx= x[i]<0? -2*x[i]-1:2*x[i]-2;
+		int yy= y[i]<0? -2*y[i]-1:2*y[i]-2;
+		int d=xx-yy;
+		if(d) return scale*d/(1+range[i]);
+		}
+	scale/=(1+range[i]);
 	}
-return 0;
+return r;
+}
+
+const NRVec<int> slaterbasis::range()
+{
+NRVec<int> r(mm);
+spinorbindex *first=&(*this)(0,0);
+spinorbindex *last=&(*this)(nn-1,0);
+for(int i=0; i<mm; ++i)
+	{
+	int xx= first[i]<0? -2*first[i]-1:2*first[i]-2;
+        int yy= last[i]<0? -2*last[i]-1:2*last[i]-2;
+	r[i]=yy-xx;
+	}
+return r;
 }
 
 int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y)
@@ -716,6 +755,11 @@ static int slbascmp(int i, int j)
 return compareslaterdet(nelectrons,(*sldetbase)[permbase[i]],(*sldetbase)[permbase[j]]);
 }
 
+static int slbascmp2(int i, int j)
+{
+return compareslaterdet(nelectrons,(*sldetbase)[permbase[j]],(*sldetbase)[permbase[i]]);
+}
+
 static void slbasswap(int i, int j)
 {
 SPMatindex t=permbase[i]; permbase[i]=permbase[j]; permbase[j]=t;
@@ -723,13 +767,16 @@ SPMatindex t=permbase[i]; permbase[i]=permbase[j]; permbase[j]=t;
 
 
 //generation of whole CI vector trafo matrix and slater list
-const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d, const bool sortit)
+const SparseMat<REAL> CItrafo(const int slatlistfile, const drt &d, const int sortdir, const bool inverselex)
 {
 const lexindex cisize=d.cisize();
 CItrafo_done.resize(cisize);
 CItrafo_done.clear();
 CItr.resize(0,cisize);
 CIdrt=&d;
+
+
+useinverselex=inverselex;
 
 slaterfile=slatlistfile;
 
@@ -738,7 +785,7 @@ if(cisize!= shavitt_gener(d,shavitt_CItrafo)) laerror("CItrafo algorithm error o
 if(CItr.ncols()!=(SPMatindex)cisize) laerror("CItrafo algorithm error");
 
 //optionally resort the slater basis into lex order, transform the trafo matrix indexing
-if(sortit)
+if(sortdir)
 	{
 	lseek(slaterfile,0,SEEK_SET);
 	slaterbasis slaters(CItr.nrows(),d.electrons());
@@ -749,12 +796,13 @@ if(sortit)
 	sldetbase=&slaters;
 	permbase=&perm[0];
 	nelectrons=d.electrons();
-	genqsort(0,(int)CItr.nrows()-1,slbascmp,slbasswap);
+	genqsort(0,(int)CItr.nrows()-1,sortdir>0 ? slbascmp : slbascmp2 ,slbasswap);
 
-	CItr.permuterows(perm);
 	lseek(slaterfile,0,SEEK_SET);
 	for(lexindex i=0; i<(lexindex)CItr.nrows(); ++i)
 		if(d.electrons()*(int)sizeof(spinorbindex) != write(slaterfile, slaters[perm[i]] ,d.electrons()*sizeof(spinorbindex))) laerror("write error in CItrafo");
+	NRVec<SPMatindex> perminv = inversepermutation(perm);
+	CItr.permuterows(perminv);
 	}
 
 return CItr;
@@ -781,10 +829,11 @@ genqsort(0,nn-1,slcmp,slswap);
 for(i=0; i<nn; ++i) v[i]= v[i]&1? -(v[i]>>1) : v[i]>>1 ;
 }
 
-static int nelectr,norbitals;
+static int nelectr;
+const int *slranges;
 static SLdist distslaterdet2(const spinorbindex *x, const spinorbindex *y)
 {
-return distslaterdet(nelectr,norbitals,x,y);
+return distslaterdet(nelectr,slranges,x,y);
 }
 
 static int comparslaterdet2(const spinorbindex *x, const spinorbindex *y)
@@ -793,12 +842,11 @@ return compareslaterdet(nelectr,x,y);
 }
 
 //find index of given det in the basis. det is assumed sort()ed, basis elementwise sort()ed and lexically ordered
-lexindex slaterdet::find(const slaterbasis &slbasis, const int norbital) const
+lexindex slaterdet::find(const slaterbasis &slbasis, const NRVec<int> *slrange) const
 {
 nelectr=slbasis.ncols();
-norbitals=norbital;
-if(norbital==0) return bisection_find((lexindex)0,(lexindex)slbasis.nrows(),v,&slbasis(0,0),nelectr,comparslaterdet2);
-else return interpolation_find((lexindex)0,(lexindex)slbasis.nrows(),v,&slbasis(0,0),nelectr,distslaterdet2);
+if(!slrange) return bisection_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,comparslaterdet2);
+else {slranges= (*slrange); return interpolation_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,distslaterdet2);}
 }
 
 
@@ -813,7 +861,7 @@ static void makeEdiagonal(const shavittpath &p)
 {
 //cout << "E_from_DRT path: "<<p.index(*Edrt)<<": " <<p <<endl;
 //note: path elements are stored from the top level down
-const lexindex ket=p.index(*Edrt);
+const lexindex ket= useinverselex? (*Edrt).cisize()-1-p.index(*Edrt) : p.index(*Edrt);
 for(int i=0; i<p.size(); ++i) 
 	{
 	int t = (p[p.size()-1-i]+1)/2;
@@ -896,7 +944,16 @@ for(upwalk=upwalk_list->begin(); upwalk!=upwalk_list->end(); ++upwalk) //for all
 	{
 	//cout <<"upwalk contribution "<<*upwalk<<endl;
 	for(lexindex downwalk=0; downwalk<bottomvertex->lexx; ++downwalk) //lower walks for a consecutive sequence in their lexical numbers
-		(*Eptr)(i,current_j).add(loopbra+ *upwalk + downwalk, loopket+ *upwalk + downwalk, matel);
+		{
+		lexindex bra=loopbra+ *upwalk + downwalk;
+		lexindex ket=loopket+ *upwalk + downwalk;
+		if(useinverselex) 
+			{
+			bra=(*Edrt).cisize()-1-bra;
+			ket=(*Edrt).cisize()-1-ket;
+			}
+		(*Eptr)(i,current_j).add(bra,ket,matel);
+		}
 	}
 }
 
@@ -926,12 +983,15 @@ for(int o=0; o<Nmiddles; ++o) //try all possibilities for loop middles
 
 
 //main GUGA E generator matrix element computation algorithm
-unsigned int E_from_DRT(Ugenerators &E, const drt &d)
+unsigned int E_from_DRT(Ugenerators &E, const drt &d, const bool inverselex)
 {
 int i,j;
 N_loops=0;
 const int n=d.orbnum();
 const lexindex cisize=d.cisize();
+
+//static for recursive generators
+useinverselex=inverselex;
 
 //statics for recursive routines
 Edrt=&d;

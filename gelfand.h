@@ -76,7 +76,7 @@ public:
 class Ugenerators : public NRSMat<SparseMat<REAL> > {
 public:
 	Ugenerators(): NRSMat<SparseMat<REAL> >() {};
-	Ugenerators(const NRSMat<SparseMat<REAL> > x): NRSMat<SparseMat<REAL> >(x) {}; //to be able to make arithmetics like with the underlying matrix
+	//Ugenerators(const NRSMat<SparseMat<REAL> > x): NRSMat<SparseMat<REAL> >(x) {}; //to be able to make arithmetics like with the underlying matrix - it did not work properly  in operator- .. why?
 	Ugenerators(const int n): NRSMat<SparseMat<REAL> >(n) {};
 	inline bool transp(const int i, const int j) const {return i>j;}// remember when transposed value is returned by the inherited operator()
  	inline const SparseMat<double>& operator() (const int i, const int j) const {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
