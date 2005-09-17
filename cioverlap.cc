@@ -89,7 +89,7 @@ NRMat<REAL> CIoverlap_slater(
 	const int truncation=4, //neglect overlap of Slater dets differing in more than ... spinorbitals (take into account arbitrary MO swapping)
 	const bool inversedorbitals=true, //lowest MOs are at the top of DRT when true
 	const int slaterorder=1,
-        const bool reorderslbasis=false //@@@implement ..., reorder the vectors and also save the permutation (another parameter for file handle)
+        const bool reorderslbasis=false, //@@@implement ..., reorder the vectors and also save the permutation (another parameter for file handle)
         const bool permuteslvectors=false //
 	) 
 {
@@ -305,7 +305,7 @@ brasl=citrafo*bras;
 ketsl=citrafo*kets;
 citrafo.resize(0,0); //free memory
 
-return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false);
+return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false);
 }
 
 
