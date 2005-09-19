@@ -159,7 +159,7 @@ public:
 	bool operator<(const slaterdet &rhs) {return compareslaterdet(nn,v,rhs.v)<0;};
 	const int electrons() const {return nn;};
 	void sort(); //get orbital numbers in ascending order and alpha followed by beta for double occupation
-	lexindex find(const slaterbasis &slbasis, const NRVec<int> *slrange=NULL) const; //assuming already sorted, is not checked!
+	lexindex find(const slaterbasis &slbasis, const int order, const NRVec<int> *slrange=NULL) const; //assuming already sorted, is not checked!
 		//if ranges of allowed orbital numbers at different positions are available, interpolation search can be done
 	};
 
@@ -186,6 +186,14 @@ extern REAL slatercoef(const shavittpath &p, const drt &d, const slaterdet &s);
 
 //generate little dense matrix of transformations from safs to dets for a fixed weight
 extern const NRMat<REAL> safs_slater(std::list<shavittpath> &list, const drt &d, const NRVec<slaterdet> &slaters);
+
+//some sorting helpers for slater det basis sort
+extern SPMatindex *slsort_permbase;
+extern slaterbasis *slsort_sldetbase;
+extern int slsort_nelectrons;
+extern int slsort_slbascmp(int i, int j);
+extern int slsort_slbascmp2(int i, int j);
+extern void slsort_slbasswap(int i, int j);
 
 //@@@implement generation of DRT with limited excitation level for an external (bottom) part
 

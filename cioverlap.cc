@@ -19,9 +19,8 @@
 #include "smat.h"
 #include "sparsemat.h"
 #include "nonclass.h"
+#include "qsort.h"
 
-#include "gelfand.h"
-#include "drt.h"
 
 
 template<class MAT, class INDEX>
@@ -89,8 +88,9 @@ NRMat<REAL> CIoverlap_slater(
 	const int truncation=4, //neglect overlap of Slater dets differing in more than ... spinorbitals (take into account arbitrary MO swapping)
 	const bool inversedorbitals=true, //lowest MOs are at the top of DRT when true
 	const int slaterorder=1,
-        const bool reorderslbasis=false, //@@@implement ..., reorder the vectors and also save the permutation (another parameter for file handle)
-        const bool permuteslvectors=false //
+        const bool reorderslbasis=false, //the slater basis was not sorted before
+	const int slaterpermfile=-1, //file handle for permutation of slater overlap matrix (slater CI vectors will remain same, slater basis is permuted)
+        const bool permuteslvectors=false 
 	) 
 {
 int motot=mo+ncore+ndiscarded;
@@ -172,11 +172,30 @@ NRVec<int> bra2ketperm(mo+1); //index from 1 over active
 	}
 cout <<"bra2ketperm "<<bra2ketperm;
 
-//generate and save, or read from files Slater basis and transformation matrix
-//this computation can be done only once and remains constant
 
 //read the slater basis into memory
 slaterbasis slaters(sl,nelec);
+if(reorderslbasis)
+	{
+	//read the input basis
+	lseek(slaterfile,0,SEEK_SET);
+	slaters.get(slaterfile,false);
+	//sort
+	NRVec<SPMatindex> slperm(sl);
+	for(lexindex i=0; i<sl; ++i) slperm[i]=i;
+	slsort_sldetbase=&slaters;
+        slsort_permbase=&slperm[0];
+        slsort_nelectrons=nelec;
+        genqsort(0,sl-1,slaterorder>0 ? slsort_slbascmp : slsort_slbascmp2 ,slsort_slbasswap);
+	//save the new basis
+        lseek(slaterfile,0,SEEK_SET);
+        for(lexindex i=0; i<sl; ++i)
+                if(slsort_nelectrons*(int)sizeof(spinorbindex) != write(slaterfile, slaters[slperm[i]] ,slsort_nelectrons*sizeof(spinorbindex))) laerror("write error in CIoverlap_slater");
+
+	//save the permutation, to be used in contraction with CI coefficients
+	lseek(slaterpermfile,0,SEEK_SET);
+        slperm.put(slaterpermfile,true);
+	}
 lseek(slaterfile,0,SEEK_SET);
 slaters.get(slaterfile,false);
 
@@ -197,7 +216,15 @@ if(make_excitlist)
 		}
 	}
 
+
 //prepare many-particle overlap matrix in the Slater basis
+NRVec<SPMatindex> slperm;
+if(permuteslvectors)
+	{
+	lseek(slaterpermfile,0,SEEK_SET);
+	slperm.get(slaterpermfile,true);
+	if(sl!= slperm.size()) laerror("inconsistent slaterpermfile");
+	}
 SparseMat<REAL> Ssl(sl,sl);
 slaterdet permuted(nelec);
 lseek(excitlistfile,0,SEEK_SET);
@@ -239,7 +266,8 @@ for(lexindex i=0; i<sl; ++i)
                         cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
                         cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
 			*/
-			Ssl.add(i,k,d);
+			if(permuteslvectors) Ssl.add(slperm[i],slperm[k],d);
+			else Ssl.add(i,k,d);
 			}
 	}
 slaters.resize(0,0);// free memory
@@ -251,7 +279,7 @@ for(lexindex i=0; i<sl; ++i) for(lexindex j=0; j<i; ++j)
 */
 
 
-//contract bras and kets with the overlaps in Slater basis
+//contract bras and kets with the overlaps in Slater basis 
 NRMat<REAL> tmp=Ssl*ketsl;
 Ssl.resize(0,0);//free memory
 NRMat<REAL> result(brasl.ncols(),ketsl.ncols());

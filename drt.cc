@@ -746,23 +746,23 @@ return d;
 }
 
 
-//sorting helpers
-static SPMatindex *permbase;
-static slaterbasis *sldetbase;
-static int nelectrons;
-static int slbascmp(int i, int j)
+//sorting helpers - not static, used from two places
+SPMatindex *slsort_permbase;
+slaterbasis *slsort_sldetbase;
+int slsort_nelectrons;
+int slsort_slbascmp(int i, int j)
 {
-return compareslaterdet(nelectrons,(*sldetbase)[permbase[i]],(*sldetbase)[permbase[j]]);
+return compareslaterdet(slsort_nelectrons,(*slsort_sldetbase)[slsort_permbase[i]],(*slsort_sldetbase)[slsort_permbase[j]]);
 }
 
-static int slbascmp2(int i, int j)
+int slsort_slbascmp2(int i, int j)
 {
-return compareslaterdet(nelectrons,(*sldetbase)[permbase[j]],(*sldetbase)[permbase[i]]);
+return compareslaterdet(slsort_nelectrons,(*slsort_sldetbase)[slsort_permbase[j]],(*slsort_sldetbase)[slsort_permbase[i]]);
 }
 
-static void slbasswap(int i, int j)
+void slsort_slbasswap(int i, int j)
 {
-SPMatindex t=permbase[i]; permbase[i]=permbase[j]; permbase[j]=t;
+SPMatindex t=slsort_permbase[i]; slsort_permbase[i]=slsort_permbase[j]; slsort_permbase[j]=t;
 }
 
 
@@ -793,10 +793,10 @@ if(sortdir)
 
 	NRVec<SPMatindex> perm(CItr.nrows());
 	for(lexindex i=0; i<(lexindex)CItr.nrows(); ++i) perm[i]=i;
-	sldetbase=&slaters;
-	permbase=&perm[0];
-	nelectrons=d.electrons();
-	genqsort(0,(int)CItr.nrows()-1,sortdir>0 ? slbascmp : slbascmp2 ,slbasswap);
+	slsort_sldetbase=&slaters;
+	slsort_permbase=&perm[0];
+	slsort_nelectrons=d.electrons();
+	genqsort(0,(int)CItr.nrows()-1,sortdir>0 ? slsort_slbascmp : slsort_slbascmp2 ,slsort_slbasswap);
 
 	lseek(slaterfile,0,SEEK_SET);
 	for(lexindex i=0; i<(lexindex)CItr.nrows(); ++i)
@@ -835,18 +835,27 @@ static SLdist distslaterdet2(const spinorbindex *x, const spinorbindex *y)
 {
 return distslaterdet(nelectr,slranges,x,y);
 }
+static SLdist distslaterdet3(const spinorbindex *x, const spinorbindex *y)
+{
+return -distslaterdet(nelectr,slranges,x,y);
+}
+
 
 static int comparslaterdet2(const spinorbindex *x, const spinorbindex *y)
 {
 return compareslaterdet(nelectr,x,y);
 }
+static int comparslaterdet3(const spinorbindex *x, const spinorbindex *y)
+{
+return -compareslaterdet(nelectr,x,y);
+}
 
 //find index of given det in the basis. det is assumed sort()ed, basis elementwise sort()ed and lexically ordered
-lexindex slaterdet::find(const slaterbasis &slbasis, const NRVec<int> *slrange) const
+lexindex slaterdet::find(const slaterbasis &slbasis, const int order, const NRVec<int> *slrange) const
 {
 nelectr=slbasis.ncols();
-if(!slrange) return bisection_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,comparslaterdet2);
-else {slranges= (*slrange); return interpolation_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,distslaterdet2);}
+if(!slrange) return bisection_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,order>0 ? comparslaterdet2 : comparslaterdet3);
+else {slranges= (*slrange); return interpolation_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,order > 0 ? distslaterdet2 : distslaterdet3);}
 }
 
 
