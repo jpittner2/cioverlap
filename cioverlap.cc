@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <stdio.h>
 #include "gelfand.h"
 #include "drt.h"
 #include "readintegrals.h"
@@ -337,18 +338,8 @@ return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfil
 }
 
 
-
-int main(int argc, char **argv)
+void docigugaoverlap(void)
 {
-sigtraceback(SIGSEGV,1);
-sigtraceback(SIGABRT,1);
-sigtraceback(SIGBUS,1);
-sigtraceback(SIGFPE,1);
-
-cout.setf(ios::fixed);
-//cout.setf(ios::scientific);
-    cout.precision(12);
-
 NRVec<gelfpat> gelfbasis;
 
 gelfpat g;
@@ -390,3 +381,56 @@ cout << "CI overlap matrix\n";
 cout <<SCI;
 
 }
+
+
+
+void docislateroverlap(void)
+{
+
+int nbas,ncore,ndisc,nactive,nelec;
+cin >>nbas >>ncore >>ndisc >>nelec;
+nactive=nbas-ncore-ndisc;
+
+int slaterfile=open("slaterfile",O_RDONLY); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
+int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open");laerror("IO error");}
+
+NRMat<REAL> bras,kets;
+int f;
+f=open("eivectors1",O_RDONLY); if(f<0) {perror("cannot open");laerror("IO error");}
+bras.get(f,true,true);
+close(f);
+f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open");laerror("IO error");}
+kets.get(f,true,true);
+close(f);
+
+NRMat<REAL> Sraw;
+cin >>Sraw;
+NRMat<REAL> braLCAO,ketLCAO;
+cin >> braLCAO>>ketLCAO;
+
+NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, true, 4,inverseorb,slaterorder);
+
+close(slaterfile);
+close(excitlistfile);
+
+cout << "CI overlap matrix\n";
+cout <<SCI;
+}
+
+int main(int argc, char **argv)
+{
+sigtraceback(SIGSEGV,1);
+sigtraceback(SIGABRT,1);
+sigtraceback(SIGBUS,1);
+sigtraceback(SIGFPE,1);
+
+cout.setf(ios::fixed);
+//cout.setf(ios::scientific);
+    cout.precision(12);
+
+int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
+if(type) docigugaoverlap();
+else docislateroverlap();
+}
+
+

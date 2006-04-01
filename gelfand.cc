@@ -257,6 +257,8 @@ for(i=1; i<=n-2;i++)
 
 
 //calculate 2-particle CI coupling coefficients
+//NOTE that this assumes the full CI - that we have matrix elements of E's in the full basis
+//since this we perform essentially resolution of identity in the pair of E's
 SparseMat<REAL> twobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf,const bool normal)
 {
 int idim=E(1,1).nrows();
@@ -353,7 +355,7 @@ fourindex<index4type, SparseMat<REAL> > allantisymtwobodyop(const Ugenerators &E
 {
 int n=E.nrows();
 fourindex<index4type, SparseMat<REAL> > result(n);
-result.setsymmetry(twobodyantisym);
+result.setsymmetry(T2ijab_real);
 for(int i=1; i<=n; ++i)
     for(int j=i+1; j<=n; ++j)
 	{
