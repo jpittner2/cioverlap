@@ -4,10 +4,8 @@
 #include "sparsemat.h"
 #include "fourindex.h"
 #include "matexp.h"
+#include "basic.h"
 
-typedef double REAL;
-typedef /*signed*/ char occnum; //signed type is crucial to ensure correct processing of tests >=0 in loops
-typedef unsigned char index4type; //must be able to hold up to number of orbitals ... possibly enlarge to unsigned short
 
 struct abcrow;
 
@@ -62,26 +60,6 @@ extern int UNirrepdim(const Partition p); //size of the UN irrep generated from 
 extern int SRirrepdim(const Partition p); //size of the SR irrep generated from this pattern (depends on the top row only)
 
 
-//define an extra class for a symmetric matrix indexed from 1
-class OneElInt : public NRSMat<REAL> {
-public:
-	OneElInt(): NRSMat<REAL>() {};
-	OneElInt(const int n): NRSMat<REAL>(n) {};
-	inline const REAL& operator() (const int i, const int j) const {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
-	inline  REAL& operator() (const int i, const int j) {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
-};
-
-
-//define an extra class just to overload operator() to index it from 1 as is usual
-class Ugenerators : public NRSMat<SparseMat<REAL> > {
-public:
-	Ugenerators(): NRSMat<SparseMat<REAL> >() {};
-	//Ugenerators(const NRSMat<SparseMat<REAL> > x): NRSMat<SparseMat<REAL> >(x) {}; //to be able to make arithmetics like with the underlying matrix - it did not work properly  in operator- .. why?
-	Ugenerators(const int n): NRSMat<SparseMat<REAL> >(n) {};
-	inline bool transp(const int i, const int j) const {return i>j;}// remember when transposed value is returned by the inherited operator()
- 	inline const SparseMat<double>& operator() (const int i, const int j) const {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
- 	inline  SparseMat<double>& operator() (const int i, const int j) {return i>j? v[i*(i-1)/2+j-1] : v[j*(j-1)/2+i-1];}
-};
 
 
 //general routine for contraction of operator with CI vectors, each of them can be dense or sparse

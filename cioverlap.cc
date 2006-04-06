@@ -187,7 +187,7 @@ if(reorderslbasis)
 	slsort_sldetbase=&slaters;
         slsort_permbase=&slperm[0];
         slsort_nelectrons=nelec;
-        genqsort(0,sl-1,slaterorder>0 ? slsort_slbascmp : slsort_slbascmp2 ,slsort_slbasswap);
+        genqsort(0,(int)sl-1,slaterorder>0 ? slsort_slbascmp : slsort_slbascmp2 ,slsort_slbasswap);
 	//save the new basis
         lseek(slaterfile,0,SEEK_SET);
         for(lexindex i=0; i<sl; ++i)
@@ -213,7 +213,7 @@ if(make_excitlist)
 			if(i==j || slater_excitation(nelec,slaters[i],slaters[j],true)<=truncation)
 				allowedlist[ntot++]=j;
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
-		if(ntot*(lexindex)sizeof(lexindex)!=write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
+		if((lexindex)ntot*sizeof(lexindex)!=write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
 		}
 	}
 
@@ -224,7 +224,7 @@ if(permuteslvectors)
 	{
 	lseek(slaterpermfile,0,SEEK_SET);
 	slperm.get(slaterpermfile,true);
-	if(sl!= slperm.size()) laerror("inconsistent slaterpermfile");
+	if(sl!= (lexindex)slperm.size()) laerror("inconsistent slaterpermfile");
 	}
 SparseMat<REAL> Ssl(sl,sl);
 slaterdet permuted(nelec);

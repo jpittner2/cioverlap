@@ -1,3 +1,5 @@
+#ifndef _readintegrals_included
+#define _readintegrals_included
 
 //routine to read integrals ... the same aces2 interface like for masik's program to keep it simple
 //note, aces interface writes the fock elements, not the one-electron integrals
@@ -8,3 +10,5 @@ typedef index4type packedindex[sizeof(int)/sizeof(unsigned char)]; //check for 6
 typedef enum interface {aces2,ascii,columbus} interface;
 
 extern int readintegrals(OneElInt &onelint, fourindex<index4type,REAL> *twoelint, SparseMat<REAL> *h, const Ugenerators &E, REAL &ecore, interface source, const bool incl2el=1, const bool inverseorb=true);
+
+#endif

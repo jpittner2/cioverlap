@@ -279,6 +279,7 @@ if(onlyhalf) m.defineunsymmetric();
 return m;
 }
 
+//@@@better use non-symmetrized version and contract it with equivalence-weighted grand-list of integrals 
 //and a symmetrized version thereof which can be contracted with a non-redundant list of 2-electron integrals
 //this routine is a major bottleneck in the calculation, is rather naive now
 SparseMat<REAL> symtwobodyop(const Ugenerators &E, const int r,const int s,const int t,const int u,const bool onlyhalf,const bool normal)

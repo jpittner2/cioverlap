@@ -4,7 +4,7 @@
 unsigned long lfact(const unsigned int n)
 {
 register int j;
-static int ntop=20;
+static unsigned int ntop=20;
 static unsigned long a[MAXFACT+1]={1L,1L,2L,6L,24L,120L,720L,5040L,
 40320L,
 362880L,

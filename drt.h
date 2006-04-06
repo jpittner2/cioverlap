@@ -7,7 +7,6 @@
 #include "gelfand.h"
 
 
-typedef index4type orbindex;
 
 struct abcrow;
 
@@ -74,7 +73,6 @@ extern ostream& operator<<(ostream &s, const paldustab &x);
 
 //note - we might use iterators or STL lists, but let's do it simply the C way here
 //the chaining might be tricky and dependent on the implementation of iterator anyway
-typedef int lexindex;
 
 struct drtentry
 	{

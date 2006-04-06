@@ -656,7 +656,7 @@ if(debug)
 	p.weight(pw);
 	cout << "path: "<<p.index(*CIdrt)<<": " <<p << " : weight " <<pw<<endl;
 	}
-if(CItrafo_done[p.index(*CIdrt)]) return;
+if(CItrafo_done[(unsigned int)p.index(*CIdrt)]) return;
 
 //generate all spin adapted functions with the same weight
 typedef std::list<shavittpath> SAFS;
