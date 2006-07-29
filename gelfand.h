@@ -103,7 +103,7 @@ NRSMat<REAL> onedensity(const Ugenerators &E, const vector &ket)
 int n,i,j;
 n=E.nrows();
 NRSMat<REAL> result(n);
-for(i=1;i<=n;++i) for(j=i;j<=n;++j) results(i,j)=contract(E(i,j),0,ket,ket);
+for(i=1;i<=n;++i) for(j=i;j<=n;++j) result(i,j)=contract(E(i,j),0,ket,ket);
 return result;
 }
 
@@ -113,7 +113,7 @@ NRMat<REAL> onetrdensity(const Ugenerators &E, const vector &bra, const vector &
 int n,i,j;
 n=E.nrows();
 NRMat<REAL> result(n,n);
-for(i=1;i<=n;++i) for(j=1;j<=n;++j) results(i,j)=contract(E(i,j),E.transp(i,j),bra,ket);
+for(i=1;i<=n;++i) for(j=1;j<=n;++j) result(i,j)=contract(E(i,j),E.transp(i,j),bra,ket);
 return result;
 }
 
