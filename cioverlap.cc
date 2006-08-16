@@ -107,7 +107,14 @@ if(ao!=ketLCAO.nrows()
 || motot!=braLCAO.ncols()
 || motot!=ketLCAO.ncols()
 || sl!=(lexindex)ketsl.nrows()
-  ) laerror("inconsistent dimensions in CIoverlap");
+  ) 
+	{
+	cout <<"ao " <<ao <<" ketLCAO.nrows() "<<ketLCAO.nrows()<<endl;
+	cout <<"2*ao "<<2*ao<<" Sraw.nrows() "<<Sraw.nrows()<<endl;
+	cout <<"motot "<<motot<<" braLCAO.ncols() "<<braLCAO.ncols()<<" ketLCAO.ncols() "<<ketLCAO.ncols()<<endl;
+	cout <<"sl "<<sl<<" ketsl.nrows() "<<ketsl.nrows()<<endl;
+	laerror("inconsistent dimensions in CIoverlap");
+	}
 
 //calculate one-particle overlaps in the MO basis
 NRMat<REAL> Smo(motot,motot);
@@ -124,9 +131,23 @@ Smo= (Smo+Smo.transpose())*.5;
 */
 
 cout <<"test Smo\n"<<Smo;
+/*
+			//try to put here a fake diagonal Smo 
+			{
+			for(int kk=0; kk<Smo.nrows(); ++kk)
+				for(int ll=0; ll<Smo.ncols(); ++ll)
+					{							
+					if(kk!=ll) Smo(kk,ll)=0; else
+						{
+						if(Smo(kk,ll)<0) Smo(kk,ll)= -1; else Smo(kk,ll)=1;
+						}
+					}
+			}
+			cout <<"Adjusted Smo\n"<<Smo;
+*/
 
 //find out largest overlap mapping between bra and ket MOs for later need
-//this should preferable be based not on Smo but on overlap of Loewdin-normalized LCAO at teh two geometries
+//this should preferable be based not on Smo but on overlap of Loewdin-normalized LCAO at the two geometries
 //thus it will yield identity for rotated-translated molecule
 NRVec<int> bra2ket(motot);
 {
@@ -229,6 +250,7 @@ if(permuteslvectors)
 	slperm.get(slaterpermfile,true);
 	if(sl!= (lexindex)slperm.size()) laerror("inconsistent slaterpermfile");
 	}
+
 SparseMat<REAL> Ssl(sl,sl);
 slaterdet permuted(nelec);
 lseek(excitlistfile,0,SEEK_SET);
@@ -263,6 +285,8 @@ for(lexindex i=0; i<sl; ++i)
 				}
 			else
 				k=j;
+
+
 			NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 			REAL d=determinant_destroy(overlaps);
 			/*
@@ -275,6 +299,9 @@ for(lexindex i=0; i<sl; ++i)
 			}
 	}
 slaters.resize(0,0);// free memory
+
+
+// cout << "Ssl matrix \n"<<Ssl;
 
 /*
 NRMat<REAL>Ssltest(Ssl);

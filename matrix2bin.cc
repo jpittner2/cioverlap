@@ -35,7 +35,7 @@ if(argc>2 && !strcmp(*++argv,"-d")) dim=true;
 
 NRMat<double> a;
 cin>>a;
-int f=open(*++argv,O_CREAT|O_WRONLY,0666);
+int f=open(*++argv,O_CREAT|O_TRUNC|O_WRONLY,0666);
 a.put(f,dim);
 close(f);
 

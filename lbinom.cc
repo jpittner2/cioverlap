@@ -4,21 +4,13 @@
 unsigned long lfact(const unsigned int n)
 {
 register int j;
-static unsigned int ntop=20;
+static unsigned int ntop=12;
 static unsigned long a[MAXFACT+1]={1L,1L,2L,6L,24L,120L,720L,5040L,
 40320L,
 362880L,
 3628800L,
 39916800L,
-479001600L,
-6227020800L,
-87178291200L,
-1307674368000L,
-20922789888000L,
-355687428096000L,
-6402373705728000L,
-121645100408832000L,
-2432902008176640000L};
+479001600L};
 
 if (n < 0) laerror("negative argument of factorial");
 if (n > MAXFACT) laerror("overflow in factorial");
