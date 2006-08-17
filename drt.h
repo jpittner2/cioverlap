@@ -135,7 +135,6 @@ extern unsigned int E_from_DRT(Ugenerators &E, const drt &drt, const bool invers
 
 //conversion of a CI vector from the drt==gelfand basis to slater determinants
 
-typedef short spinorbindex; // - sign == beta, char would limit to 128 orbitals
 
 class slaterbasis : public NRMat<spinorbindex> 
 	{

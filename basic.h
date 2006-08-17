@@ -4,6 +4,7 @@ typedef double REAL;
 typedef unsigned long lexindex;
 typedef unsigned char index4type;
 typedef index4type orbindex;
+typedef short spinorbindex;
 typedef /*signed*/ char occnum; //signed type is crucial to ensure correct processing of tests >=0 in loops
 typedef unsigned char index4type; //must be able to hold up to number of orbitals ... possibly enlarge to unsigned short
 
