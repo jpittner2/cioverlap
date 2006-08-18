@@ -7,9 +7,6 @@
 #include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
-#include "gelfand.h"
-#include "drt.h"
-#include "readintegrals.h"
 
 #ifdef USE_TRACEBACK
 #include "traceback.h"
@@ -25,6 +22,50 @@
 #include "qsort.h"
 
 
+#include "basic.h"
+#include "gelfand.h"
+#include "drt.h"
+
+static spinorbindex *spinorb_begin;
+
+static int spinorb_compare(const int i, const int j)
+{
+int xx=spinorb_begin[i]<0? -2*spinorb_begin[i]-1:2*spinorb_begin[i]-2;
+int yy=spinorb_begin[j]<0? -2*spinorb_begin[j]-1:2*spinorb_begin[j]-2;
+return xx-yy;
+}
+
+static void spinorb_swap(const int i, const int j)
+{
+spinorbindex t;
+t=spinorb_begin[i];
+spinorb_begin[i]=spinorb_begin[j];
+spinorb_begin[j]=t;
+}
+
+
+void canonicalize(slaterbasis &sl, NRMat<REAL> &ci)
+{
+sl.copyonwrite();
+ci.copyonwrite();
+if(sl.nrows()!=ci.ncols()) laerror("inconsistent ci size in canonicalize");
+lexindex cisize=ci.ncols();
+int nelec=sl.ncols();
+int nci=ci.nrows();
+
+//put the spinorbitals in the order 1 -1 2 -2 ...
+for(lexindex l=0; l<cisize; ++l)
+	{
+//	cerr <<" before ";for(int i=0; i<nelec; ++i) cout <<sl[l][i]<<" "; cout <<endl;
+	spinorb_begin=sl[l];
+	int sig;
+	if(sig=genqsort(0,nelec-1,spinorb_compare,spinorb_swap)) //odd permutation
+		{
+		for(int i=0; i<nci; ++i) ci[i][l] *= -1.;
+		}
+//	cerr <<"  after ";for(int i=0; i<nelec; ++i) cout <<sl[l][i]<<" "; cout << " : " <<(sig?'-':'+')<<endl;
+	}
+}
 
 int main(int argc, char **argv)
 {
@@ -35,9 +76,111 @@ sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 #endif
 
+int f;
+
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
+
+if(argc<5)  laerror("civeccompare civec1 slaterfile1 civec2 slaterfile2 <freeze1 freeze2 nelec thres");
+
+int freeze1,freeze2,nelec;
+REAL thres;
+
+cin >>freeze1 >>freeze2 >>nelec >>thres;
+
+//read ci vectors
+NRMat<REAL> civec1,civec2;
+f=open(argv[1],O_RDONLY); if(f<0) perror("cannot open file");
+civec1.get(f,true);
+close(f);
+f=open(argv[3],O_RDONLY); if(f<0) perror("cannot open file");
+civec2.get(f,true);
+close(f);
+int ncivec=min(civec1.nrows(),civec2.nrows());
+if(civec1.ncols()!=civec2.ncols()) laerror("ci vector length mismatch");
+lexindex cisize=civec1.ncols();
+
+//read slaterfiles
+int nelec1=2*freeze1+nelec;
+int nelec2=2*freeze2+nelec;
+slaterbasis sl1(cisize,nelec1),sl2(cisize,nelec2);
+f=open(argv[2],O_RDONLY); if(f<0) perror("cannot open file");
+sl1.get(f,false);
+close(f);
+f=open(argv[4],O_RDONLY); if(f<0) perror("cannot open file");
+sl2.get(f,false);
+close(f);
+
+//perform freezing first
+canonicalize(sl1,civec1);
+canonicalize(sl2,civec2);
+slaterbasis sl1f(cisize,nelec),sl2f(cisize,nelec);
+for(lexindex l=0; l<cisize; ++l)
+	{
+	for(int i=0; i<freeze1; ++i) if(sl1(l,2*i)!=i+1 || sl1(l,2*i+1)!= -i-1) 
+		{
+		cerr <<"L= "<<l<< " i="<<i<<" sl1 "<<sl1(l,2*i)<<" "<< sl1(l,2*i+1)<<endl;
+		laerror("canonicalization assertion failed in freeze1");
+		}
+	for(int i=0; i<freeze2; ++i) if(sl2(l,2*i)!=i+1 || sl2(l,2*i+1)!= -i-1) laerror("canonicalization assertion failed in freeze2");
+	for(int i=0; i<nelec;++i) 
+		{
+		spinorbindex t;
+		t=sl1(l,2*freeze1+i);
+		sl1f(l,i)=t>0?t-freeze1:t+freeze1;
+		t=sl2(l,2*freeze2+i);
+		sl2f(l,i)=t>0?t-freeze2:t+freeze2;
+		}
+	}
+//free memory
+sl1.resize(0,0); sl2.resize(0,0);
+
+//reorder slater basis and ci vectors to common order
+canonicalize(sl1f,civec1);
+canonicalize(sl2f,civec2);
+NRVec<SPMatindex> slperm1(cisize);
+for(lexindex i=0; i<cisize; ++i) slperm1[i]=i;
+slsort_sldetbase=&sl1f;
+slsort_permbase=&slperm1[0];
+slsort_nelectrons=nelec;
+genqsort(0,(int)cisize-1,slsort_slbascmp,slsort_slbasswap);
+NRVec<SPMatindex> slperm2(cisize);
+for(lexindex i=0; i<cisize; ++i) slperm2[i]=i;
+slsort_sldetbase=&sl2f;
+slsort_permbase=&slperm2[0];
+slsort_nelectrons=nelec;
+genqsort(0,(int)cisize-1,slsort_slbascmp,slsort_slbasswap);
+NRMat<REAL> civec1s(ncivec,cisize);
+NRMat<REAL> civec2s(ncivec,cisize);
+
+//apply permutation
+slaterbasis sl1fs(cisize,nelec),sl2fs(cisize,nelec);
+for(lexindex i=0; i<cisize; ++i)
+	{
+	memcpy(sl1fs[i],sl1f[slperm1[i]],nelec*sizeof(spinorbindex));
+	memcpy(sl2fs[i],sl2f[slperm2[i]],nelec*sizeof(spinorbindex));
+	for(int j=0; j<ncivec; ++j) civec1s(j,i)=civec1(j,slperm1[i]);
+	for(int j=0; j<ncivec; ++j) civec2s(j,i)=civec2(j,slperm2[i]);
+	}
+
+//make the phase unique according to the largest coefficient
+
+//finally perform the elementwise comparison and print resume
+
+//print detailed test output
+for(int i=0; i<ncivec; ++i)
+	{
+	cout <<"Comparing CI vector "<<i<<endl;
+	for(lexindex l=0; l<cisize; ++l)
+		{
+		cout << "VEC1: "; for(int j=0; j<nelec; ++j) cout <<sl1fs[l][j]<<" "; cout <<": " <<civec1s(i,l)<<endl;
+		cout << "VEC2: "; for(int j=0; j<nelec; ++j) cout <<sl2fs[l][j]<<" "; cout <<": " <<civec2s(i,l)<<endl;
+		cout <<endl;
+		}
+	}
+
+
 
 }
 
