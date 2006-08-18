@@ -164,9 +164,36 @@ for(lexindex i=0; i<cisize; ++i)
 	for(int j=0; j<ncivec; ++j) civec2s(j,i)=civec2(j,slperm2[i]);
 	}
 
-//make the phase unique according to the largest coefficient
+//make the phases unique according to the largest coefficient
+for(int i=0; i<ncivec; ++i)
+        {
+	//find largest element in first CI vector
+	lexindex lm;
+	REAL t, amax=-1;
+	for(lexindex l=0; l<cisize; ++l) 
+		if((t=abs(civec1s(i,l))) > amax)
+			{
+			lm=l; amax=t;
+			}
+	if(civec1s(i,lm)*civec2s(i,lm)<0)
+		{
+		for(lexindex l=0; l<cisize; ++l) civec2s(i,l) *= -1;
+		}
+	}
 
-//finally perform the elementwise comparison and print resume
+//finally perform the elementwise comparison of all coefficients above thres and print resume
+for(int i=0; i<ncivec; ++i)
+        {
+	int ndev=0;
+	for(lexindex l=0; l<cisize; ++l)
+		{
+		if(abs(civec1s(i,l)) > thres && abs(civec2s(i,l)) > thres)
+			{
+			if(civec1s(i,l)*civec2s(i,l)<0) ++ndev;
+			}
+		}
+	if(ndev) cout <<"number of errors in CI vector "<<i<<" = "<<ndev <<endl; else cout <<"CI vector "<<i<<" OK\n";
+	}
 
 //print detailed test output
 for(int i=0; i<ncivec; ++i)

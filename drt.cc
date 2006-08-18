@@ -731,6 +731,7 @@ for(int i=0; i<mm; ++i)
 return r;
 }
 
+//assumes the dets are in canonical order like 1 -1 2 -2 3 4 -4 -5 6 -6
 int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y)
 {
 int d=0;
