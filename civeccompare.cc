@@ -185,14 +185,17 @@ for(int i=0; i<ncivec; ++i)
 for(int i=0; i<ncivec; ++i)
         {
 	int ndev=0;
+	REAL t,maxdev=-1;
 	for(lexindex l=0; l<cisize; ++l)
 		{
 		if(abs(civec1s(i,l)) > thres && abs(civec2s(i,l)) > thres)
 			{
 			if(civec1s(i,l)*civec2s(i,l)<0) ++ndev;
 			}
+		if((t=abs(civec1s(i,l)-civec2s(i,l))) >maxdev) maxdev=t;
 		}
 	if(ndev) cout <<"number of errors in CI vector "<<i<<" = "<<ndev <<endl; else cout <<"CI vector "<<i<<" OK\n";
+	cout <<"Maximum deviation for CI vector "<<i<<" = "<<maxdev<<endl;
 	}
 
 //print detailed test output
