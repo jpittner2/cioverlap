@@ -46,11 +46,11 @@ cout.setf(ios::fixed);
 
 //sorts -u the ci vector in slater basis with repeatedly generated slater determinants (from mycipc.x)
 //assumes that the same slaters are generated in the same orbital order (no canonicalization done here)
-if(argc<5)  laerror("civecconsolidate civecin slaterfilein civecout slaterfileout < nelec");
+if(argc<5)  laerror("civecconsolidate civecin slaterfilein civecout slaterfileout < nelec orbnumshift");
 
-int nelec;
+int nelec,orbnumshift=0;
 
-cin >>nelec ;
+cin >>nelec>>orbnumshift ;
 
 //read ci vector
 NRMat<REAL> civec;
@@ -113,7 +113,17 @@ close(f);
 
 f=open(argv[4],O_CREAT|O_TRUNC|O_WRONLY,0777);
 for(int j=0; j<newcisize; ++j)
+	{
+	if(orbnumshift)
+		{
+		for(int i=0; i<nelec;++i) 
+			{
+			int sgn=slnew(j,i)>0?1:-1;
+			slnew(j,i) = sgn* (abs(slnew(j,i))-orbnumshift);
+			}
+		}
 	if(write(f,slnew[j],nelec*sizeof(spinorbindex))!=nelec*sizeof(spinorbindex)) laerror("cannot write");
+	}
 close(f);
 
 
