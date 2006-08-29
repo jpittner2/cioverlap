@@ -99,6 +99,7 @@ while(i<cisize)
 		++i;
 		}
 	}
+++newcisize;
 	
 
 //write result
