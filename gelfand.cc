@@ -356,7 +356,7 @@ fourindex<index4type, SparseMat<REAL> > allantisymtwobodyop(const Ugenerators &E
 {
 int n=E.nrows();
 fourindex<index4type, SparseMat<REAL> > result(n);
-result.setsymmetry(T2ijab_real);
+result.setsymmetry(T2ijab_aces);
 for(int i=1; i<=n; ++i)
     for(int j=i+1; j<=n; ++j)
 	{
