@@ -1054,8 +1054,9 @@ return N_loops;
 int slater_excitation(const int nelec, const spinorbindex *bra, const spinorbindex *ket, const bool assumesorted, const spinorbindex norb)
 {
 int ndiff;
-if(assumesorted) //this algorithm should be a bit faster and does not need any allocation
+if(assumesorted) //this algorithm should be a bit faster and does not need any allocation; spinorblists must be sorted like 1 3 5 -1 -2 -4
 	{
+	laerror("this is wrong, it was for sorting 1 -1 2 -3 ...");
 	int ib=0; int ik=0;
 	ndiff=nelec; //assume all is different and subtract on matches
 	while(ib<nelec && ik <nelec)

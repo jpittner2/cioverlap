@@ -131,7 +131,7 @@ Smo= (Smo+Smo.transpose())*.5;
 */
 
 cout <<"test Smo\n"<<Smo;
-/*
+/* test
 			//try to put here a fake diagonal Smo 
 			{
 			for(int kk=0; kk<Smo.nrows(); ++kk)
@@ -234,7 +234,7 @@ if(make_excitlist)
 		{
 		lexindex ntot=0;
         	for(lexindex j=0; j<sl; ++j)
-			if(i==j || slater_excitation(nelec,slaters[i],slaters[j],true)<=truncation)
+			if(i==j || slater_excitation(nelec,slaters[i],slaters[j],false,mo)<=truncation)
 				allowedlist[ntot++]=j;
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
 		if((lexindex)ntot*sizeof(lexindex)!=write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
@@ -290,7 +290,7 @@ for(lexindex i=0; i<sl; ++i)
 			NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 			REAL d=determinant_destroy(overlaps);
 			/*
-			cout <<"Ssl "<<i<<" "<<k<<" "<<d<<endl;
+			cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") = "<<d<<endl;
                         cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
                         cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
 			*/
@@ -301,12 +301,13 @@ for(lexindex i=0; i<sl; ++i)
 slaters.resize(0,0);// free memory
 
 
-// cout << "Ssl matrix \n"<<Ssl;
-
 /*
 NRMat<REAL>Ssltest(Ssl);
-for(lexindex i=0; i<sl; ++i) for(lexindex j=0; j<i; ++j)
-	cout <<"Ssl asymetry "<<i<<" "<<j<<" "<<Ssltest(i,j)-Ssltest(j,i) <<" from "<<Ssltest(i,j)<<endl;
+for(lexindex i=0; i<sl; ++i) for(lexindex j=0; j<sl; ++j)
+	{
+	if(abs(Ssltest(i,j))>.01) cout <<"Ssl "<<i<<" "<<j<<" = "<<Ssltest(i,j)<<endl;
+	//cout <<"Ssl asymetry "<<i<<" "<<j<<" "<<Ssltest(i,j)-Ssltest(j,i) <<" from "<<Ssltest(i,j)<<endl;
+	}
 */
 
 
