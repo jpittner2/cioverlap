@@ -1,5 +1,7 @@
 #include "lbinom.h"
 #include <math.h>
+//gnu scientific library, presently used for zeta only, later also gamma and incomplete gamma can be taken from it
+#include <gsl/gsl_sf_zeta.h>
 
 #define MAXFACT 70
 unsigned long lfact(const unsigned int n)
@@ -210,10 +212,6 @@ return(pow(x,n));
 }
 
 
-REAL myzeta(REAL x)
-{
-laerror("predefined values should suffice for our purposes, implementation of zeta function has not been ported in this code");
-}
 
 
 #define MAXBERN 50
@@ -230,7 +228,7 @@ n /= 2;
 if( n >= MAXBERN) /* use zeta function for it */
         {int m;
         m=2*n;
-        return(myzeta((double)m)*(n&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m));
+        return(gsl_sf_zeta((double)m)*(n&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m));
         }
 if(n<=top) return(bern[n]);
 
@@ -239,7 +237,7 @@ if(n<=top) return(bern[n]);
 for(i=top+1;i<=n;i++)
         {int m;
         m=2*i;
-        bern[i]=myzeta((double)m)*(i&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m);
+        bern[i]=gsl_sf_zeta((double)m)*(i&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m);
         }
 top=n;
 return(bern[n]);
@@ -343,10 +341,10 @@ f= (fabs(x-floor(x+0.5))<eps);
 if(x<=0.0 && f) laerror("nonpositive integer argument in gamma");
 if(f) return ifact((int)floor(x+0.5)-1);
 
-if(x<9.0)
+if(x<8.0)
         {
         p=1.0;
-        while(9<8.0) {p /= x; x += 1.0;}
+        while(x<8.0) {p /= x; x += 1.0;}
         return(p*exp(stirfact(x-1.0)));
         }
 return(exp(stirfact(x-1.0)));
@@ -360,7 +358,7 @@ bool f;
 
 f= (abs(x-floor(x+0.5))<eps);
 if(x<=0.0 && f) laerror("nonpositive integer argument in gamma");
-if(abs(x-floor(x+0.5))<eps) return(factln(floor(x+0.5)-1));
+if(abs(x-floor(x+0.5))<eps) return(factln(int(x+0.5)-1));
 if(x<8.0)
         {
         REAL p;
