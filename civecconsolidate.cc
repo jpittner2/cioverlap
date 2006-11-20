@@ -120,6 +120,7 @@ for(int j=0; j<newcisize; ++j)
 			{
 			int sgn=slnew(j,i)>0?1:-1;
 			slnew(j,i) = sgn* (abs(slnew(j,i))-orbnumshift);
+			if(abs(slnew(j,i))-orbnumshift <=0) laerror("wrong orbnumshift specified");
 			}
 		}
 	if(write(f,slnew[j],nelec*sizeof(spinorbindex))!=nelec*sizeof(spinorbindex)) laerror("cannot write");
