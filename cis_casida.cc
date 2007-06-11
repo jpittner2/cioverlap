@@ -50,22 +50,26 @@ for(int i=0; i<2*nocc*nvirt; ++i) write(civec_file,&zero,sizeof(REAL));
 
 //and excited states
 REAL norm=1./sqrt(2.);
-NRVec<REAL> cis_coefs(2*nocc*nvirt);
+NRVec<NRVec<REAL> >cis_coefs(nstate-1);
+NRSMat<REAL> casidaoverlaps(nstate-1);
 for(int i=0; i<nstate-1; ++i)
 	{
+	cis_coefs[i].resize(2*nocc*nvirt);
 	//casida's adjustment of the coefficients
 	for(int iocc=0; iocc<nocc; ++iocc)
 		for(int ivirt=0; ivirt<nvirt; ++ivirt)
 			{
-			cis_coefs[2*(iocc*nvirt+ivirt)] = 
-			cis_coefs[2*(iocc*nvirt+ivirt)+1] = tddft_coefs[i](iocc,ivirt) * norm * sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0]));
+			cis_coefs[i][2*(iocc*nvirt+ivirt)] = 
+			cis_coefs[i][2*(iocc*nvirt+ivirt)+1] = tddft_coefs[i](iocc,ivirt) * norm ; //* sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0]));
 			}
-	//normalize???@@@
+	//normalize? and orthogonalize??? @@@
+	cis_coefs[i].normalize();
+	for(int j=0; j<=i; ++j) casidaoverlaps(i,j) = cis_coefs[i] * cis_coefs[j];
 	write(civec_file,&zero,sizeof(REAL));
-	cis_coefs.put(civec_file,false);
+	cis_coefs[i].put(civec_file,false);
 	}
-
 close(civec_file);
+cerr <<"overlap matrix of Casida wavefunctions " << casidaoverlaps;
 }
 
 
