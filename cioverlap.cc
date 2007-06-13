@@ -94,7 +94,8 @@ NRMat<REAL> CIoverlap_slater(
 	const int slaterorder=1,
         const bool reorderslbasis=false, //the slater basis was not sorted before
 	const int slaterpermfile=-1, //file handle for permutation of slater overlap matrix (slater CI vectors will remain same, slater basis is permuted)
-        const bool permuteslvectors=false 
+        const bool permuteslvectors=false,
+	REAL screeningthr=0 
 	) 
 {
 int motot=mo+ncore+ndiscarded;
@@ -237,7 +238,7 @@ if(make_excitlist)
 			if(i==j || slater_excitation(nelec,slaters[i],slaters[j],false,mo)<=truncation)
 				allowedlist[ntot++]=j;
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
-		if((lexindex)ntot*sizeof(lexindex)!=write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
+		if((lexindex)ntot*sizeof(lexindex)!=(lexindex)write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
 		}
 	}
 
@@ -252,6 +253,7 @@ if(permuteslvectors)
 	}
 
 SparseMat<REAL> Ssl(sl,sl);
+unsigned long skipcount=0;
 slaterdet permuted(nelec);
 lseek(excitlistfile,0,SEEK_SET);
 for(lexindex i=0; i<sl; ++i)
@@ -286,16 +288,38 @@ for(lexindex i=0; i<sl; ++i)
 			else
 				k=j;
 
+			lexindex itrue = permuteslvectors ? slperm[i] : i ;
+			lexindex ktrue = permuteslvectors ? slperm[k] : k ;
 
+			//implement screening
+			if(screeningthr>0)
+				{
+				REAL s=0.;
+				for(int a=0; a<brasl.ncols(); ++a) 
+					for(int b=0; b<ketsl.ncols(); ++b) 
+						{
+						s += abs(brasl[itrue][a] * ketsl[ktrue][b]);
+						}
+				if(s<screeningthr)
+					{
+					++skipcount;
+					goto skipthis;
+					}
+				}
+
+
+			{
 			NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 			REAL d=determinant_destroy(overlaps);
 			/*
-			cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") = "<<d<<endl;
+			cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<d<<endl;
                         cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
                         cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
 			*/
-			if(permuteslvectors) Ssl.add(slperm[i],slperm[k],d);
-			else Ssl.add(i,k,d);
+			Ssl.add(itrue,ktrue,d);
+			}
+
+			skipthis:;
 			}
 	}
 slaters.resize(0,0);// free memory
@@ -309,6 +333,8 @@ for(lexindex i=0; i<sl; ++i) for(lexindex j=0; j<sl; ++j)
 	//cout <<"Ssl asymetry "<<i<<" "<<j<<" "<<Ssltest(i,j)-Ssltest(j,i) <<" from "<<Ssltest(i,j)<<endl;
 	}
 */
+
+if(screeningthr>0) cout <<"Number of skipped determinants at screening threshold "<<screeningthr<<" = "<<skipcount<<endl;
 
 
 //contract bras and kets with the overlaps in Slater basis 
@@ -340,7 +366,8 @@ NRMat<REAL> CIoverlap(
 	const int truncation=4, //neglect overlap of Slater dets differing in more than ... spinorbitals (take into account arbitrary MO swapping)
 	const bool inversedorbitals=true, //lowest MOs are at the top of DRT when true
 	const bool inverselex=false,
-	const int slaterorder=1
+	const int slaterorder=1,
+	REAL screeningthr=0
 	) 
 {
 //generate and save, or read from files Slater basis and transformation matrix
@@ -365,11 +392,11 @@ brasl=citrafo*bras;
 ketsl=citrafo*kets;
 citrafo.resize(0,0); //free memory
 
-return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false);
+return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,false,screeningthr);
 }
 
 
-void docigugaoverlap(void)
+void docigugaoverlap(REAL screeningthr)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -384,9 +411,9 @@ int nbas,ncore,ndisc;
 cin >>nbas >>ncore >>ndisc;
 if(nbas!=n) laerror("inconsisten CIoverlap input");
 
-int slaterfile=open("slaterfile",O_CREAT|O_RDWR,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
+int slaterfile=open("slaterfile",O_CREAT|O_RDWR,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
 int citrfile=open("citrfile",O_CREAT|O_RDWR,0777); if(citrfile<0) {perror("cannot open");laerror("IO error");}
-int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open");laerror("IO error");}
+int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
 
 NRMat<REAL> bras,kets;
 int f;
@@ -402,7 +429,7 @@ cin >>Sraw;
 NRMat<REAL> braLCAO,ketLCAO;
 cin >> braLCAO>>ketLCAO;
 
-NRMat<REAL> SCI = CIoverlap( bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, 10000,inverseorb,inverselex,slaterorder);
+NRMat<REAL> SCI = CIoverlap( bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, 10000,inverseorb,inverselex,slaterorder,screeningthr);
 
 close(slaterfile);
 close(excitlistfile);
@@ -415,7 +442,7 @@ cout <<SCI;
 
 
 
-void docislateroverlap(void)
+void docislateroverlap(REAL screeningthr)
 {
 
 int nbas,ncore,ndisc,nactive,nelec;
@@ -427,10 +454,10 @@ int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR,0777); if(excitlistfile<0)
 
 NRMat<REAL> bras,kets;
 int f;
-f=open("eivectors1",O_RDONLY); if(f<0) {perror("cannot open");laerror("IO error");}
+f=open("eivectors1",O_RDONLY); if(f<0) {perror("cannot open eivectors1");laerror("IO error");}
 bras.get(f,true,true);
 close(f);
-f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open");laerror("IO error");}
+f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open eivectors2");laerror("IO error");}
 kets.get(f,true,true);
 close(f);
 
@@ -439,7 +466,7 @@ cin >>Sraw;
 NRMat<REAL> braLCAO,ketLCAO;
 cin >> braLCAO>>ketLCAO;
 
-NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, true, 4,inverseorb,slaterorder);
+NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, true, 4,inverseorb,slaterorder,false,-1,false,screeningthr);
 
 close(slaterfile);
 close(excitlistfile);
@@ -457,13 +484,22 @@ sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 #endif
 
+
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
 
+REAL screeningthr=0.; 
+if(argc>2 && !strcmp(argv[1],"-t"))
+	{
+	sscanf(argv[2],"%lf",&screeningthr);
+	cout << "Screening threshold = "<<screeningthr<<endl;
+	argc -=2; argv+=2;
+	}
+
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
-if(type) docigugaoverlap();
-else docislateroverlap();
+if(type) docigugaoverlap(screeningthr);
+else docislateroverlap(screeningthr);
 }
 
 
