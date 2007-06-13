@@ -396,7 +396,7 @@ return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfil
 }
 
 
-void docigugaoverlap(REAL screeningthr)
+void docigugaoverlap(REAL screeningthr, int excitrank)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -429,7 +429,7 @@ cin >>Sraw;
 NRMat<REAL> braLCAO,ketLCAO;
 cin >> braLCAO>>ketLCAO;
 
-NRMat<REAL> SCI = CIoverlap( bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, 10000,inverseorb,inverselex,slaterorder,screeningthr);
+NRMat<REAL> SCI = CIoverlap( bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr);
 
 close(slaterfile);
 close(excitlistfile);
@@ -442,7 +442,7 @@ cout <<SCI;
 
 
 
-void docislateroverlap(REAL screeningthr)
+void docislateroverlap(REAL screeningthr, int excitrank)
 {
 
 int nbas,ncore,ndisc,nactive,nelec;
@@ -466,7 +466,7 @@ cin >>Sraw;
 NRMat<REAL> braLCAO,ketLCAO;
 cin >> braLCAO>>ketLCAO;
 
-NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, true, 4,inverseorb,slaterorder,false,-1,false,screeningthr);
+NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, true, excitrank,inverseorb,slaterorder,false,-1,false,screeningthr);
 
 close(slaterfile);
 close(excitlistfile);
@@ -493,13 +493,23 @@ REAL screeningthr=0.;
 if(argc>2 && !strcmp(argv[1],"-t"))
 	{
 	sscanf(argv[2],"%lf",&screeningthr);
-	cout << "Screening threshold = "<<screeningthr<<endl;
 	argc -=2; argv+=2;
 	}
 
+int excitrank=3;
+
+if(argc>2 && !strcmp(argv[1],"-e"))
+        {
+        sscanf(argv[2],"%d",&excitrank);
+        argc -=2; argv+=2;
+        }
+
+cout << "Excitation rank threshold = "<<excitrank<<endl;
+cout << "Screening threshold = "<<screeningthr<<endl;
+
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
-if(type) docigugaoverlap(screeningthr);
-else docislateroverlap(screeningthr);
+if(type) docigugaoverlap(screeningthr,excitrank);
+else docislateroverlap(screeningthr,excitrank);
 }
 
 
