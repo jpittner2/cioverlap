@@ -148,7 +148,7 @@ cout <<"test Smo\n"<<Smo;
 */
 
 //find out largest overlap mapping between bra and ket MOs for later need
-//this should preferable be based not on Smo but on overlap of Loewdin-normalized LCAO at the two geometries
+//this should preferably be based not on Smo but on overlap of Loewdin-normalized LCAO at the two geometries
 //thus it will yield identity for rotated-translated molecule
 NRVec<int> bra2ket(motot);
 {
@@ -160,22 +160,31 @@ NRMat<REAL> Sloewdin(motot,motot);
 Sloewdin.gemm(0.,braL,'t',ketL,'n',1.);
 cout <<"test Sloewdin\n"<<Sloewdin;
 
+NRVec<int> counts(motot);
+counts=0;
 for(int i=0; i<motot; ++i)
 	{
+	int jmaxforbid = -1;
+	findmax:
 	int jmax= -1;
 	REAL smax= -1.;
 	for(int j=0; j<motot; ++j)
-		if(abs(Sloewdin(i,j)) > smax)
+		if(abs(Sloewdin(i,j)) > smax && j != jmaxforbid)
 			{
 			jmax=j;
 			smax=abs(Sloewdin(i,j));
 			}
 	bra2ket[i]=jmax;
+	if(counts[jmax]) //this already had a big overlap
+		{
+		//find second biggest one
+		jmaxforbid=jmax;
+		goto findmax;
+		}
+	else counts[jmax]++;
 	}
-cout <<"test bra2ket\n"<<bra2ket;
-NRVec<int> counts(motot);
-counts=0;
-for(int i=0; i<motot; ++i) counts[bra2ket[i]]++;
+
+cout <<"test bra2ket, counts \n"<<bra2ket<<counts;
 for(int i=0; i<motot; ++i) if(counts[i]!=1) laerror("cannot determine MO permutation, sparse Sslater approximation fails!");
 }
 
