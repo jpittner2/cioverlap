@@ -254,6 +254,7 @@ if(permuteslvectors)
 
 SparseMat<REAL> Ssl(sl,sl);
 unsigned long skipcount=0;
+unsigned long computedcount=0;
 slaterdet permuted(nelec);
 lseek(excitlistfile,0,SEEK_SET);
 for(lexindex i=0; i<sl; ++i)
@@ -316,6 +317,7 @@ for(lexindex i=0; i<sl; ++i)
                         cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
                         cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
 			*/
+			++computedcount;
 			Ssl.add(itrue,ktrue,d);
 			}
 
@@ -334,6 +336,7 @@ for(lexindex i=0; i<sl; ++i) for(lexindex j=0; j<sl; ++j)
 	}
 */
 
+cout <<"Number of computed overlap determinants = "<<computedcount<<endl;
 if(screeningthr>0) cout <<"Number of skipped determinants at screening threshold "<<screeningthr<<" = "<<skipcount<<endl;
 
 
@@ -395,8 +398,7 @@ citrafo.resize(0,0); //free memory
 return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,false,screeningthr);
 }
 
-
-void docigugaoverlap(REAL screeningthr, int excitrank)
+NRMat<REAL> docigugaoverlap(REAL screeningthr, int excitrank)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -435,14 +437,13 @@ close(slaterfile);
 close(excitlistfile);
 close(citrfile);
 
-cout << "CI overlap matrix\n";
-cout <<SCI;
+return SCI;
 
 }
 
 
 
-void docislateroverlap(REAL screeningthr, int excitrank)
+NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank)
 {
 
 int nbas,ncore,ndisc,nactive,nelec;
@@ -471,8 +472,7 @@ NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfi
 close(slaterfile);
 close(excitlistfile);
 
-cout << "CI overlap matrix\n";
-cout <<SCI;
+return SCI;
 }
 
 int main(int argc, char **argv)
@@ -488,6 +488,21 @@ sigtraceback(SIGFPE,1);
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
+
+bool alignrows=0;
+if(argc>1  && !strcmp(argv[1],"-a"))
+        {
+	alignrows=1;
+	--argc; ++argv;
+	}
+
+bool aligncolumns=0;
+if(argc>1  && !strcmp(argv[1],"-b"))
+        {
+        aligncolumns=1;
+        --argc; ++argv;
+        }
+
 
 REAL screeningthr=0.; 
 if(argc>2 && !strcmp(argv[1],"-t"))
@@ -508,8 +523,62 @@ cout << "Excitation rank threshold = "<<excitrank<<endl;
 cout << "Screening threshold = "<<screeningthr<<endl;
 
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
-if(type) docigugaoverlap(screeningthr,excitrank);
-else docislateroverlap(screeningthr,excitrank);
+NRMat<REAL> SCI;
+if(type) SCI = docigugaoverlap(screeningthr,excitrank);
+else SCI = docislateroverlap(screeningthr,excitrank);
+
+
+
+cout << "CI overlap before alignment\n";
+cout << SCI;
+
+//find maximum overlap , make it positive; store the resulting phases, use previous phases
+
+SCI.copyonwrite();
+if(aligncolumns) SCI.transposeme();
+if(alignrows||aligncolumns)
+	{
+	NRVec<REAL> phases;
+	//apply old phases if available to columns
+	int f=open("phases.old",O_RDONLY); 
+	if(f>=0)
+		{
+		phases.get(f,true,false);
+		close(f);
+		if(phases.size() != SCI.ncols()) laerror("size mismatch in phases.old");
+		for(int j=0; j<SCI.ncols(); ++j) for(int i=0; i<SCI.nrows(); ++i) SCI(i,j) *= phases[j];
+		}
+
+	phases.resize(SCI.nrows());
+
+	for(int i=0; i<SCI.nrows(); ++i)
+		{
+		REAL maxoverlap = -1;
+		int maxoverlapindex = -1;
+		for(int j=0; j<SCI.ncols(); ++j) if(abs(SCI(i,j)) > maxoverlap) 
+			{
+			maxoverlapindex=j;
+			maxoverlap=abs(SCI(i,j));
+			}
+	
+		if(SCI(i,maxoverlapindex)<0)
+			{	
+	 		phases[i]= -1;
+			for(int j=0; j<SCI.ncols(); ++j) SCI(i,j) *= -1;
+			}
+		else
+			phases[i]= 1;
+		}
+	int p=open("phases",O_WRONLY|O_CREAT);
+	if(p<0) laerror("cannot write-open phases");
+	phases.put(p,true);
+	close(p);
+	}
+
+if(aligncolumns) SCI.transposeme();
+
+cout << "CI overlap matrix\n";
+cout << SCI;
 }
 
 
