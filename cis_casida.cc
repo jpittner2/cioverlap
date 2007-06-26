@@ -26,7 +26,7 @@
 #include "qsort.h"
 
 
-void do_cis_casida(int ncore, int nocc, int nvirt)
+void do_cis_casida(int ncore, int nocc, int nvirt, bool orthonormalize)
 {
 
 NRVec<REAL> energies, orbener;
@@ -78,9 +78,11 @@ NRMat<REAL> cis_coefs_new = sqrtinv(casidaoverlaps) * cis_coefs;
 
 cerr << "check after orthonormalization" << cis_coefs_new * cis_coefs_new.transpose();
 
-//@@@ phase alignment with previous step, are MO's aligned?
+//phase alignment with previous step, are MO's aligned?
+//is NOT done here, the final CI overlaps are being aligned
 
-cis_coefs.put(civec_file,false); //@@@ or the new ones
+if(orthonormalize) cis_coefs_new.put(civec_file,false);
+else cis_coefs.put(civec_file,false); 
 close(civec_file);
 }
 
@@ -94,6 +96,9 @@ sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 #endif
 
+bool orthonormalize=false;
+if(argc>1 && !strcmp(*++argv,"-o")) orthonormalize=true;
+
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
@@ -101,7 +106,7 @@ cout.setf(ios::fixed);
 int ncore,nocc,nvirt;
 cin >>ncore >>nocc >>nvirt;
 
-do_cis_casida(ncore,nocc,nvirt);
+do_cis_casida(ncore,nocc,nvirt,orthonormalize);
 }
 
 
