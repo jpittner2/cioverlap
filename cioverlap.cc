@@ -320,12 +320,12 @@ for(lexindex i=0; i<sl; ++i)
 
 			{
 			NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
+			//cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
+                        //cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
+                        //cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
+			//cout <<"submatrix = \n"<<overlaps;
 			REAL d=determinant_destroy(overlaps);
-			/*
-			cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<d<<endl;
-                        cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
-                        cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
-			*/
+			//cout <<"result = "<<d<<endl;
 			++computedcount;
 			Ssl.add(itrue,ktrue,d);
 			}
@@ -578,7 +578,7 @@ if(alignrows||aligncolumns)
 		else
 			phases[i]= 1;
 		}
-	int p=open("phases",O_WRONLY|O_CREAT);
+	int p=open("phases",O_WRONLY|O_CREAT,0777);
 	if(p<0) laerror("cannot write-open phases");
 	phases.put(p,true);
 	close(p);

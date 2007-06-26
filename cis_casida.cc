@@ -61,7 +61,13 @@ for(int i=0; i<nstate-1; ++i)
 			cis_coefs(i,0)=0.;
 			cis_coefs(i,1+2*(iocc*nvirt+ivirt)) = 
 			cis_coefs(i,1+2*(iocc*nvirt+ivirt)+1) = tddft_coefs[i](iocc,ivirt) * norm * sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0]));
+			cout <<"casida "<<i<<" "<<iocc<<" "<<ivirt<<" "<< sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0])) <<" "<< tddft_coefs[i](iocc,ivirt)<<" "<<cis_coefs(i,1+2*(iocc*nvirt+ivirt)) <<endl;
 			}
+	//normalize
+	REAL s=xdot(cis_coefs.ncols(),cis_coefs[i],1,cis_coefs[i],1);
+	s=1./sqrt(s);
+	for(int k=0; k<cis_coefs.ncols(); ++k) cis_coefs[i][k] *= s;
+
 	for(int j=0; j<=i; ++j) casidaoverlaps(i,j) = cis_coefs.row(i) * cis_coefs.row(j);
 	}
 
@@ -70,7 +76,11 @@ cerr <<"overlap matrix of Casida wavefunctions " << casidaoverlaps;
 //orthonormalize
 NRMat<REAL> cis_coefs_new = sqrtinv(casidaoverlaps) * cis_coefs;
 
-cis_coefs_new.put(civec_file,false);
+cerr << "check after orthonormalization" << cis_coefs_new * cis_coefs_new.transpose();
+
+//@@@ phase alignment with previous step, are MO's aligned?
+
+cis_coefs.put(civec_file,false); //@@@ or the new ones
 close(civec_file);
 }
 

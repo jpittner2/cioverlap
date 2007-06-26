@@ -1,7 +1,12 @@
 #include "lbinom.h"
 #include <math.h>
 //gnu scientific library, presently used for zeta only, later also gamma and incomplete gamma can be taken from it
+#ifndef NO_GSL
 #include <gsl/gsl_sf_zeta.h>
+#else
+//needs libexps
+extern "C" double myzeta(double);
+#endif
 
 #define MAXFACT 70
 unsigned long lfact(const unsigned int n)
@@ -228,7 +233,13 @@ n /= 2;
 if( n >= MAXBERN) /* use zeta function for it */
         {int m;
         m=2*n;
-        return(gsl_sf_zeta((double)m)*(n&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m));
+        return(
+#ifndef NO_GSL
+		gsl_sf_zeta
+#else
+		myzeta
+#endif
+		((double)m)*(n&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m));
         }
 if(n<=top) return(bern[n]);
 
@@ -237,7 +248,13 @@ if(n<=top) return(bern[n]);
 for(i=top+1;i<=n;i++)
         {int m;
         m=2*i;
-        bern[i]=gsl_sf_zeta((double)m)*(i&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m);
+        bern[i]=
+#ifndef NO_GSL
+                gsl_sf_zeta
+#else
+                myzeta
+#endif
+		((double)m)*(i&1?2.0:-2.0)*ifact(m)/dipow(2.0*pi,m);
         }
 top=n;
 return(bern[n]);

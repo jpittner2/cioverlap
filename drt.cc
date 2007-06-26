@@ -5,6 +5,7 @@
 #include "qsort.h"
 #include "bisection.h"
 #include "permutation.h"
+#include "lbinom.h"
 
 using namespace __gnu_cxx; //needed for the gnu extensions to stl
 
@@ -425,46 +426,6 @@ return drt_count2;
 //slater determinant stuff
 
 
-#define MAXBINOM 50
-#define ibidxmaxeven(n) ((n-2)*(n-2)/4)
-#define ibidx(n,k) (k-2+(n&1?(n-3)*(n-3)/4:(n/2-1)*(n/2-2)))
-
-int ibinom(int n, int k) /* reasonably fast, stores results */
-{
-register int p,value;
-register int d;
-static int ibitab[ibidxmaxeven(MAXBINOM)]= /*only nontrivial are stored,
-                                            zero initialization by compiler assumed*/
-{
-6,
-10,
-15,20,
-21,35,
-28,56,70
-};
-
-
-if(k>n||k<0) return(0);
-if(k>n/2) k=n-k;
-if(k==0) return(1);
-if(k==1) return(n);
-int ind=0;
-if(n<=MAXBINOM)
-        {
-        ind=ibidx(n,k);
-        if (ibitab[ind]) return ibitab[ind];
-        }
-/* nonrecurent method used anyway */
-d=n-k;
-p=1;
-for(;n>d;n--) p *= n;
-value=p/(int)ifact(k);
-if(n<=MAXBINOM) ibitab[ind]=value;
-return value;
-}
-#undef ibidx
-#undef ibidxmaxeven
-#undef MAXBINOM
 
 
 static int abindex;

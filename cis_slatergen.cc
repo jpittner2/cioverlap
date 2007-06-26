@@ -26,32 +26,38 @@
 #include "qsort.h"
 
 
-void do_cis_slater(int nocc, int nvirt)
+void do_cis_slater(int ncore, int nocc, int nvirt)
 {
 
 slaterdet tmp(2*nocc); //spin restricted, closed shell fermi vacuum
 
 int slaterfile=open("slaterfile",O_WRONLY|O_CREAT,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
 
+for(int iocc=1; iocc<=ncore; ++iocc) //generate fixed core occupation
+        {
+        tmp[2*ncore + 2*iocc-2] = iocc; 
+        tmp[2*ncore + 2*iocc-1] = -iocc;
+        }
 
 for(int iocc=1; iocc<=nocc; ++iocc) 
 	{
-	tmp[2*iocc-2] = iocc;
-	tmp[2*iocc-1] = -iocc;
+	tmp[2*ncore + 2*iocc-2] = iocc + ncore;
+	tmp[2*ncore + 2*iocc-1] = -iocc -ncore;
 	}
-tmp.put(slaterfile,false);	
+
+tmp.put(slaterfile,false);	//fermi vacuum
 
 //order of indices will occ,virt
 for(int iocc=1; iocc<=nocc; ++iocc)
 	for(int ivirt=nocc+1; ivirt<=nocc+nvirt; ++ivirt)
 		{
-		tmp[2*iocc-2] = ivirt;
-		tmp.put(slaterfile,false);
-		tmp[2*iocc-2] = iocc;
+		tmp[2*ncore + 2*iocc-2] = ivirt + ncore;
+		tmp.put(slaterfile,false); 		//alpha excitation
+		tmp[2*ncore + 2*iocc-2] = iocc + ncore;
 
-		tmp[2*iocc-1] = -ivirt;
-		tmp.put(slaterfile,false);	
-		tmp[2*iocc-1] = -iocc;
+		tmp[2*ncore + 2*iocc-1] = -ivirt -ncore;
+		tmp.put(slaterfile,false);	 //beta excitation
+		tmp[2*ncore + 2*iocc-1] = -iocc - ncore;
 		}
 
 close(slaterfile);
@@ -71,10 +77,10 @@ cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
 
-int nocc,nvirt;
-cin >>nocc >>nvirt;
+int ncore,nocc,nvirt;
+cin >>ncore >>nocc >>nvirt;
 
-do_cis_slater(nocc,nvirt);
+do_cis_slater(ncore,nocc,nvirt);
 }
 
 

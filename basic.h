@@ -1,7 +1,7 @@
 #ifndef _basic_h
 #define _basic_h
 typedef double REAL;
-typedef unsigned int lexindex;
+typedef unsigned long lexindex;
 typedef unsigned char index4type;
 typedef index4type orbindex;
 typedef short spinorbindex;
