@@ -324,9 +324,10 @@ if(make_excitlist)
 			//if(slater_excitation(nelec,slaters[i],slaters[j],false,mo)>truncation) goto skipthis ;
 			//replaced by more optimized code
 			int include_it = truncation;
+			spinorbindex *sj = slaters[j];
 			for(int e=0; e<nelec; ++e)
 				{
-				if(notocc_i[mo+slaters[j][e]]) --include_it;
+				if(notocc_i[mo+sj[e]]) --include_it;
 				if(include_it<0) goto skipthis;
 				}	
 			{
