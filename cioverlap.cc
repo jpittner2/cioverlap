@@ -315,10 +315,8 @@ if(make_excitlist)
 		NRVec<char> notocc_i(2*mo+1); 
 		for(int o=0; o<2*mo+1; ++o) notocc_i[o]=1;
 		for(int e=0; e<nelec; ++e) notocc_i[mo+slaters[i][e]]=0;
-		cout <<"For "<<i; 
 		allowedlist[0]=i;
 		lexindex ntot=1;
-		lexindex maxdif=0,dif;
         	for(lexindex j=i+1; j<sl; ++j) 
 			{
 			//if(slater_excitation(nelec,slaters[i],slaters[j],false,mo)>truncation) goto skipthis ;
@@ -330,15 +328,10 @@ if(make_excitlist)
 				if(notocc_i[mo+sj[e]]) --include_it;
 				if(include_it<0) goto skipthis;
 				}	
-			{
-			if(ntot>0) dif=j-allowedlist[ntot-1];
-			if(dif>maxdif) maxdif=dif;
 			allowedlist[ntot++]=j;
-			}
 			skipthis:;
 			}
-		cout <<" "<<ntot;
-		cout <<" maxdif "<<maxdif<<endl;
+		//cout <<"For "<<i<< " "<<ntot <<endl;
 		//write the list for i-th slater
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
 		if((lexindex)ntot*sizeof(lexindex)!=(lexindex)write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
