@@ -71,7 +71,69 @@ return r;
 
 
 
+void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
+	bool needpermute,int nelec,const slaterbasis &slaters, const NRVec<int> &bra2ketperm,
+	bool permuteslvectors, const NRVec<SPMatindex> &slperm,REAL screeningthr, 
+	const NRMat<REAL> &brasl,const NRMat<REAL> &ketsl,const NRMat<REAL> &Smo,int ncore,int mo,
+	bool inversedorbitals,unsigned long *computedcount,SparseMat<REAL> &Ssl)
+{
+			lexindex k;
+			if(needpermute) //only general need in principle
+				{
+				bool waspermuted=false;
+				slaterdet permuted(nelec);
+				for(int e=0; e<nelec; ++e) 
+					{
+					spinorbindex ee=slaters(j,e);
+					permuted[e]=bra2ketperm[abs(ee)];
+					if(ee<0) permuted[e]= -permuted[e];
+					if(permuted[e]!=ee) waspermuted=true;
+					}
+				if(waspermuted) permuted.sort();
+				
+				if(waspermuted)
+					{
+					k=permuted.find(slaters,slaterorder); 
+					if(k<0) laerror("permuted slater determinant outside CI");
+					}
+				else
+					k=j;
+				}
+			else
+				k=j;
 
+			lexindex itrue = permuteslvectors ? slperm[i] : i ;
+			lexindex ktrue = permuteslvectors ? slperm[k] : k ;
+
+			//implement screening
+			if(screeningthr>0)
+				{
+				REAL s=0.;
+				for(int a=0; a<brasl.ncols(); ++a) 
+					for(int b=0; b<ketsl.ncols(); ++b) 
+						{
+						s += abs(brasl[itrue][a] * ketsl[ktrue][b]);
+						}
+				if(s<screeningthr)
+					{
+					++ (*skipcount);
+					return;
+					}
+				}
+
+
+{
+NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
+//cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
+//cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
+//cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
+//cout <<"submatrix = \n"<<overlaps;
+REAL d=determinant_destroy(overlaps);
+//cout <<"result = "<<d<<endl;
+++ *computedcount;
+Ssl.add(itrue,ktrue,d);
+}
+}
 
 
 //suitable for small cis, we do not care much about memory needs, just try not to really waste
@@ -245,39 +307,31 @@ slaters.get(slaterfile,false);
 //at the moment a simple solution for the mostly used truncation levels
 if(make_excitlist)
 	{
+	cout <<"Generating excitation list for CI size " <<sl<<endl;
 	lseek(excitlistfile,0,SEEK_SET);
 	NRVec<lexindex> allowedlist(sl);
 	for(lexindex i=0; i<sl; ++i)
 		{
-		lexindex ntot,f;
-		switch(truncation) {
-		case 0:
-			ntot=1; allowedlist[0]=i;
-			break;
-		case 1: //@@@@
-		case 2:
+		cout <<"For "<<i; 
+		lexindex ntot=0;
+		lexindex maxdif=0,dif;
+        	for(lexindex j=0; j<sl; ++j) 
 			{
-			//cout <<mo;
-			cout << "process "<<i<<" from "<<sl<<endl;
-			slaterdet tmp(slaters[i],nelec);
-			cout <<"TEST A"<<tmp<<endl;
-			tmp.sort();
-			cout <<"TEST B"<<tmp<<endl;
-			f=tmp.find(slaters,slaterorder);
-			cout <<"found "<<f<<endl;
-			cout <<"comp "<<compareslaterdet(nelec,slaters[i],tmp)<<endl;
-			if(i>0) cout <<"comp> "<<compareslaterdet(nelec,slaters[i-1],tmp)<<endl;
-			if(i<sl-1) cout <<"comp< "<<compareslaterdet(nelec,slaters[i+1],tmp)<<endl;
-			}
-			//if(f<0||f>=sl) laerror("internal error in make_excitlist");
-			//allowedlist[ntot++]=f;
-		default: //@@@@@!!!SLOW!!!  - make a general n-replacement recursive algorithm
-			ntot=0;
-        		for(lexindex j=0; j<sl; ++j) 
-			if(i==j || slater_excitation(nelec,slaters[i],slaters[j],false,mo)<=truncation)
+			bool include_it=false;
+			if(i==j) {include_it=true; goto prepared;}
+		
+				include_it = (slater_excitation(nelec,slaters[i],slaters[j],false,mo)<=truncation) ;
+			prepared:
+			if(include_it)
+				{
+				if(ntot>0) dif=j-allowedlist[ntot-1];
+				if(dif>maxdif) maxdif=dif;
 				allowedlist[ntot++]=j;
-			break;
-		}
+				}
+			skipthis:;
+			}
+		cout <<" "<<ntot;
+		cout <<" maxdif "<<maxdif<<endl;
 		//write the list for i-th slater
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
 		if((lexindex)ntot*sizeof(lexindex)!=(lexindex)write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
@@ -297,7 +351,6 @@ if(permuteslvectors)
 SparseMat<REAL> Ssl(sl,sl);
 unsigned long skipcount=0;
 unsigned long computedcount=0;
-slaterdet permuted(nelec);
 lseek(excitlistfile,0,SEEK_SET);
 for(lexindex i=0; i<sl; ++i)
 	{
@@ -307,63 +360,8 @@ for(lexindex i=0; i<sl; ++i)
 			{
 			lexindex j;
 			if(sizeof(lexindex)!=read(excitlistfile,&j,sizeof(lexindex))) laerror("read error");
-			lexindex k;
-			if(needpermute) //only general need in principle
-				{
-				bool waspermuted=false;
-				for(int e=0; e<nelec; ++e) 
-					{
-					spinorbindex ee=slaters(j,e);
-					permuted[e]=bra2ketperm[abs(ee)];
-					if(ee<0) permuted[e]= -permuted[e];
-					if(permuted[e]!=ee) waspermuted=true;
-					}
-				if(waspermuted) permuted.sort();
-				
-				if(waspermuted)
-					{
-					k=permuted.find(slaters,slaterorder); 
-					if(k<0) laerror("permuted slater determinant outside CI");
-					}
-				else
-					k=j;
-				}
-			else
-				k=j;
-
-			lexindex itrue = permuteslvectors ? slperm[i] : i ;
-			lexindex ktrue = permuteslvectors ? slperm[k] : k ;
-
-			//implement screening
-			if(screeningthr>0)
-				{
-				REAL s=0.;
-				for(int a=0; a<brasl.ncols(); ++a) 
-					for(int b=0; b<ketsl.ncols(); ++b) 
-						{
-						s += abs(brasl[itrue][a] * ketsl[ktrue][b]);
-						}
-				if(s<screeningthr)
-					{
-					++skipcount;
-					goto skipthis;
-					}
-				}
-
-
-			{
-			NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
-			//cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
-                        //cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
-                        //cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
-			//cout <<"submatrix = \n"<<overlaps;
-			REAL d=determinant_destroy(overlaps);
-			//cout <<"result = "<<d<<endl;
-			++computedcount;
-			Ssl.add(itrue,ktrue,d);
-			}
-
-			skipthis:;
+			perform_overlap(i,j,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
+			//if(i!=j) perform_overlap(j,i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
 			}
 	}
 slaters.resize(0,0);// free memory
@@ -510,7 +508,15 @@ cin >>Sraw;
 NRMat<REAL> braLCAO,ketLCAO;
 cin >> braLCAO>>ketLCAO;
 
-NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, true, excitrank,inverseorb,slaterorder,true,slaterpermfile,screeningthr);
+bool make_excitlist=true;
+{
+struct stat buf;
+if(fstat(excitlistfile,&buf)) laerror("cannot stat excitlistfile");
+if(buf.st_size>0) make_excitlist=false;
+}
+
+
+NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,true,slaterpermfile,screeningthr);
 
 close(slaterfile);
 close(slaterpermfile);
