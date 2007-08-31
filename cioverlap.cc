@@ -312,22 +312,28 @@ if(make_excitlist)
 	NRVec<lexindex> allowedlist(sl);
 	for(lexindex i=0; i<sl; ++i)
 		{
+		NRVec<char> notocc_i(2*mo+1); 
+		for(int o=0; o<2*mo+1; ++o) notocc_i[o]=1;
+		for(int e=0; e<nelec; ++e) notocc_i[mo+slaters[i][e]]=0;
 		cout <<"For "<<i; 
-		lexindex ntot=0;
+		allowedlist[0]=i;
+		lexindex ntot=1;
 		lexindex maxdif=0,dif;
-        	for(lexindex j=0; j<sl; ++j) 
+        	for(lexindex j=i+1; j<sl; ++j) 
 			{
-			bool include_it=false;
-			if(i==j) {include_it=true; goto prepared;}
-		
-				include_it = (slater_excitation(nelec,slaters[i],slaters[j],false,mo)<=truncation) ;
-			prepared:
-			if(include_it)
+			//if(slater_excitation(nelec,slaters[i],slaters[j],false,mo)>truncation) goto skipthis ;
+			//replaced by more optimized code
+			int include_it = truncation;
+			for(int e=0; e<nelec; ++e)
 				{
-				if(ntot>0) dif=j-allowedlist[ntot-1];
-				if(dif>maxdif) maxdif=dif;
-				allowedlist[ntot++]=j;
-				}
+				if(notocc_i[mo+slaters[j][e]]) --include_it;
+				if(include_it<0) goto skipthis;
+				}	
+			{
+			if(ntot>0) dif=j-allowedlist[ntot-1];
+			if(dif>maxdif) maxdif=dif;
+			allowedlist[ntot++]=j;
+			}
 			skipthis:;
 			}
 		cout <<" "<<ntot;
@@ -361,7 +367,7 @@ for(lexindex i=0; i<sl; ++i)
 			lexindex j;
 			if(sizeof(lexindex)!=read(excitlistfile,&j,sizeof(lexindex))) laerror("read error");
 			perform_overlap(i,j,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
-			//if(i!=j) perform_overlap(j,i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
+			if(i!=j) perform_overlap(j,i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
 			}
 	}
 slaters.resize(0,0);// free memory
@@ -516,7 +522,7 @@ if(buf.st_size>0) make_excitlist=false;
 }
 
 
-NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,true,slaterpermfile,screeningthr);
+NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,false /*we do not need lexical order now*/,slaterpermfile,screeningthr);
 
 close(slaterfile);
 close(slaterpermfile);
