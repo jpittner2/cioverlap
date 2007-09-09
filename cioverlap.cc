@@ -4,6 +4,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <time.h>
 #include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
@@ -307,8 +308,11 @@ slaters.get(slaterfile,false);
 //at the moment a simple solution for the mostly used truncation levels
 if(make_excitlist)
 	{
+	clock_t t0=clock();
 	cout <<"Generating excitation list for CI size " <<sl<<endl;
 	lseek(excitlistfile,0,SEEK_SET);
+	lexindex maxlen=0;
+	if(sizeof(lexindex)!=write(excitlistfile,&maxlen,sizeof(lexindex))) laerror("write error");
 	NRVec<lexindex> allowedlist(sl);
 	for(lexindex i=0; i<sl; ++i)
 		{
@@ -333,9 +337,13 @@ if(make_excitlist)
 			}
 		//cout <<"For "<<i<< " "<<ntot <<endl;
 		//write the list for i-th slater
+		if(ntot>maxlen) maxlen=ntot;
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");
 		if((lexindex)ntot*sizeof(lexindex)!=(lexindex)write(excitlistfile,&allowedlist[0],ntot*sizeof(lexindex))) laerror("write error");
 		}
+	lseek(excitlistfile,0,SEEK_SET);
+	if(sizeof(lexindex)!=write(excitlistfile,&maxlen,sizeof(lexindex))) laerror("write error");
+	cout <<"make_excitlist cpu time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
 	}
 
 
@@ -351,19 +359,24 @@ if(permuteslvectors)
 SparseMat<REAL> Ssl(sl,sl);
 unsigned long skipcount=0;
 unsigned long computedcount=0;
+clock_t t0=clock();
 lseek(excitlistfile,0,SEEK_SET);
+lexindex maxlen=0;
+if(sizeof(lexindex)!=read(excitlistfile,&maxlen,sizeof(lexindex))) laerror("excitlist read error 1");
+if(maxlen==0) laerror("unfinished excitlistfile encountered");
+NRVec<lexindex> excitlist(maxlen);
 for(lexindex i=0; i<sl; ++i)
 	{
 	lexindex ntot;
-	if(sizeof(lexindex)!=read(excitlistfile,&ntot,sizeof(lexindex))) laerror("read error");
+	if(sizeof(lexindex)!=read(excitlistfile,&ntot,sizeof(lexindex))) laerror("excitlist read error 2");
+	if(sizeof(lexindex)!=read(excitlistfile,&excitlist[0],ntot*sizeof(lexindex))) laerror("excitlist read error 3");
 	for(lexindex jj=0; jj<ntot; ++jj)	
 			{
-			lexindex j;
-			if(sizeof(lexindex)!=read(excitlistfile,&j,sizeof(lexindex))) laerror("read error");
-			perform_overlap(i,j,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
-			if(i!=j) perform_overlap(j,i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
+			perform_overlap(i,excitlist[jj],&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
+			if(i!=excitlist[jj]) perform_overlap(excitlist[jj],i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl);
 			}
 	}
+cout<< "overlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
 slaters.resize(0,0);// free memory
 
 
@@ -455,7 +468,7 @@ if(nbas!=n) laerror("inconsisten CIoverlap input");
 
 int slaterfile=open("slaterfile",O_CREAT|O_RDWR,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
 int citrfile=open("citrfile",O_CREAT|O_RDWR,0777); if(citrfile<0) {perror("cannot open");laerror("IO error");}
-int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
+int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
 
 NRMat<REAL> bras,kets;
 int f;
@@ -490,9 +503,9 @@ int nbas,ncore,ndisc,nactive,nelec;
 cin >>nbas >>ncore >>ndisc >>nelec;
 nactive=nbas-ncore-ndisc;
 
-int slaterfile=open("slaterfile",O_RDWR,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
-int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open");laerror("IO error");}
-int slaterpermfile=open("slaterpermfile",O_CREAT|O_RDWR,0777); if(slaterpermfile<0) {perror("cannot open");laerror("IO error");}
+int slaterfile=open("slaterfile",O_RDWR,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
+int excitlistfile=open("excitlistfile",O_CREAT|O_LARGEFILE|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
+int slaterpermfile=open("slaterpermfile",O_CREAT|O_RDWR,0777); if(slaterpermfile<0) {perror("cannot open slaterpermfile");laerror("IO error");}
 
 NRMat<REAL> bras,kets;
 int f;
@@ -510,8 +523,8 @@ cin >> braLCAO>>ketLCAO;
 
 bool make_excitlist=true;
 {
-struct stat buf;
-if(fstat(excitlistfile,&buf)) laerror("cannot stat excitlistfile");
+struct stat64 buf;
+if(fstat64(excitlistfile,&buf)) laerror("cannot stat excitlistfile");
 if(buf.st_size>0) make_excitlist=false;
 }
 
