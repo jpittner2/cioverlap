@@ -1,0 +1,41 @@
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <stdio.h>
+#define EPSPRINT .05
+
+#include "la.h"
+#include "fourindex.h"
+#include "nonclass.h"
+#include "basic.h"
+
+#ifdef USE_TRACEBACK
+#include "traceback.h"
+#endif
+
+#include "sifs.h"
+
+int main(int argc, char **argv)
+{
+#ifdef USE_TRACEBACK
+sigtraceback(SIGSEGV,1);
+sigtraceback(SIGABRT,1);
+sigtraceback(SIGBUS,1);
+sigtraceback(SIGFPE,1);
+#endif
+
+cout.setf(ios::fixed);
+    cout.precision(12);
+
+if(argc<2) laerror("missing argument");
+--argc; ++argv;
+int f=open(*argv,O_RDONLY|O_LARGEFILE);
+
+sifs sif(f);
+
+cout <<"here\n";
+
+close(f);
+}
