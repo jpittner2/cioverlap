@@ -1,6 +1,8 @@
 #ifndef _sifs_h
 #define _sifs_h
 
+#include "la.h"
+
 typedef long FREC; //type with a size matching to fortran sequential I/O record separator - change as necessary
 typedef int INT; //same...
 
@@ -17,21 +19,37 @@ struct sifs_header
 	INT ninfo;
 	INT nenergy;
 	INT nmap;
-	}
-#ifdef __GNUC__
-__attribute__((packed))
-#endif
-;
+	} __attribute__((packed)) ;
+
+struct block_header //enforce fixed bit order, !!!may depend on endianity and be non-portable with the fortran-generated packinng; this works on x86
+	{
+	unsigned int last :2  __attribute__((packed)) ;
+	unsigned int ifmt :3  __attribute__((packed)) ;
+	unsigned int reserved :11 __attribute__((packed)) ;
+        unsigned int itypeb :10 __attribute__((packed)) ;
+	unsigned int itypea :3 __attribute__((packed)) ;
+	unsigned int ibvtyp :3 __attribute__((packed)) ;
+	unsigned int lab1 :16  __attribute__((packed)) ; //offset to labels +1(fortran)+1(this header) in REAL words size
+	unsigned int num :16  __attribute__((packed)) ;
+	};
+
+union block_header_real
+	{
+	struct block_header h;
+	REAL r;
+	};
 
 class sifs
         {
-	//INTentionally no copy constructor and assignment to prevent double deleting
+	//intentionally no copy constructor and assignment to prevent double deleting
 	private:
 	sifs &operator=(const sifs &rhs);
 	sifs(const sifs &rhs);
 	public:
 	sifs(INT fd);
 	~sifs() {delete[] titles; delete[] nbpsy; delete[] slabel; delete[] infos; delete[] bfnlabs; delete[] etypes; delete[] energies; delete[] mtypes;};
+
+	//data
 	sifs_header header;
 	TITLE *titles;
 	INT *nbpsy;
@@ -43,8 +61,42 @@ class sifs
 	INT *mtypes;
 	NRMat<INT> map;
 	off64_t dataoffset;
+	int fd;
         };
 
+struct bit8ind2
+	{
+	unsigned char i;
+	unsigned char j;
+	} __attribute__((packed)) ;
+
+struct bit8ind4
+	{
+	unsigned char i;
+        unsigned char j;
+        unsigned char k;
+        unsigned char l;
+        } __attribute__((packed)) ;
+
+struct bit16ind2
+        {
+        unsigned short i;
+        unsigned short j;
+        } __attribute__((packed)) ;
+
+struct bit16ind4
+        {
+        unsigned short i;
+        unsigned short j;
+        unsigned short k;
+        unsigned short l;
+        } __attribute__((packed)) ;
+
+
+int read_sifs_onel(const sifs &sifs, NRSMat<REAL> &r, int &itypea, int &itypeb, int &last, REAL &fcore); //returns nblocks read on success, -1 on file end, -2 on error, -3 if 2-el integrals are found
+
+ostream& operator<<(ostream &o, const sifs &s);
+ostream& operator<<(ostream &o, const block_header &b);
 
 
 #endif

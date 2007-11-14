@@ -19,6 +19,7 @@
 
 sifs::sifs(int f)
 {
+fd=f;
 lseek64(f,0L,SEEK_SET);
 
 FREC mark1,mark2;
@@ -56,3 +57,142 @@ if(mark1!=mark2) laerror("record mismatch in sif file 1b");
 dataoffset=lseek64(f,0L,SEEK_CUR);
 
 }
+
+ostream& operator<<(ostream &o, const  block_header &b)
+{
+o<< "number of integrals in block = "<<b.num<<endl;
+o<< "integral symmetry type = "<<b.itypea<<endl;
+o<< "integral type = "<<b.itypeb<<endl;
+o<< "last = "<<b.last<<endl;
+o<< "format type = "<<b.ifmt<<endl;
+o<< "bit vector type = "<<b.ibvtyp<<endl;
+o<< "offset to labels = "<<sizeof(REAL)*(b.lab1-2)<<endl;
+o<< "reserved = "<<b.reserved<<endl;
+return o;
+}
+
+
+ostream& operator<<(ostream &o, const sifs &s)
+{
+o<< "ntitle= "<<s.header.ntitle<<endl;
+o<< "nsym= "<<s.header.nsym<<endl;
+o<< "ninfo= "<<s.header.ninfo<<endl;
+o<< "nbas= "<<s.header.nbas<<endl;
+o<< "nenergy= "<<s.header.nenergy<<endl;
+o<< "nmap= "<<s.header.nmap<<endl;
+o<<endl;
+
+o<<"TITLES:\n";
+for(int i=0; i<s.header.ntitle; ++i) o<<s.titles[i]<<endl;
+
+o<<"NBF AND LABEL PER SYMMETRY:\n";
+for(int i=0; i<s.header.nsym; ++i) o<< s.nbpsy[i]<<" "<<s.slabel[i]<<endl;
+
+o<<"INFOS:\n";
+for(int i=0; i<s.header.ninfo; ++i) o<< s.infos[i] <<" ";
+if(s.infos[0]==2) o<<"2-el integrals separately\n"; else o<<"2-el integrals inthe same file\n";
+o<< "1-el integral record length = "<<s.infos[1]<<endl;
+o<< "max number of 1-el integrals in the record = "<<s.infos[2]<<endl;
+o<< "2-el integral record length = "<<s.infos[3]<<endl;
+o<< "max number of 2-el integrals in the record = "<<s.infos[4]<<endl;
+
+o<<endl;
+
+o<<"BFNLABS:\n";
+for(int i=0; i<s.header.nbas; ++i) o<< s.bfnlabs[i]<<endl;
+
+o<<"ENERGIES:\n";
+for(int i=0; i<s.header.nenergy; ++i) o<< "Type="<<s.etypes[i]<<" E= "<<s.energies[i]<<endl;
+
+o<<"MAPTYPES:\n";
+for(int i=0; i<s.header.nmap; ++i) o<< s.mtypes[i] <<" ";
+o<<endl;
+
+
+o<<"MAP:\n"<<s.map<<endl;
+
+return o;
+}
+
+
+int read_sifs_onel(const sifs &s, NRSMat<REAL> &x, int &itypea, int &itypeb, int &last, REAL &fcore)
+{
+FREC mark1,mark2;
+REAL buf[s.infos[1]];
+off64_t start=lseek64(s.fd,0L,SEEK_CUR);
+int r;
+block_header_real h;
+
+x.resize(s.header.nbas);
+x=0.;
+bool first=1;
+int nblocks=0;
+last=0;
+do	
+	{
+	r=read(s.fd,&mark1,sizeof(FREC));
+	if(r<0) return -2;
+	if(r==0) return -1;
+	if(r!=sizeof(FREC)) laerror("inconsistent block");
+	if(mark1>sizeof(REAL)*s.infos[1]) laerror("unexpectedly large block");
+	if(mark1!=read(s.fd,&buf,mark1)) laerror("cannot read block");
+	h.r=buf[0];
+	if(first) 
+		{
+		itypea=h.h.itypea;
+		itypeb=h.h.itypeb;
+		first=0;
+		}
+	else
+		{
+		if(itypea!=h.h.itypea) laerror("inconsistent itypea");
+		if(itypeb!=h.h.itypeb) laerror("inconsistent itypeb");
+		}
+	//cout <<h.h<<endl;
+	if(sizeof(FREC)!=read(s.fd,&mark2,sizeof(FREC))) laerror("inconsistent block 2");
+	if(mark1!=mark2) laerror("inconsistent block 3");
+	++nblocks;
+
+	//check block
+	if(h.h.reserved) laerror("reserved should be 0");
+	if(h.h.ibvtyp) laerror("nonzero ibvtyp unsupported");
+	if(h.h.itypea>3)  laerror("itypea>3 unsupported");
+	if(h.h.itypea==2)  laerror("itypea 2 unsupported");
+	if(h.h.itypea==3) {lseek64(s.fd,start,SEEK_SET); return -3;}
+	if(h.h.ifmt>1) laerror("wrong ifmt");
+	//check (NUM<=N1MAX)@@@
+
+	//process block
+	fcore = buf[h.h.num+1];
+	//cout << "test "<<h.h.num <<" "<<h.h.lab1<<endl;
+	bit8ind2 *lab8ptr = (bit8ind2 *) &buf[h.h.lab1-1];
+	bit16ind2 *lab16ptr = (bit16ind2 *) &buf[h.h.lab1-1];
+	if(h.h.num+2!=h.h.lab1-1) laerror("unexpected hole in integral block");
+	int i,j;
+	for(int ii=0; ii<h.h.num; ++ii)
+		{
+		if(h.h.ifmt==0)
+			{
+			//possible endianity non-portability!!!
+			int iieff = (ii&0xfffffffc) + 3 - (ii&3);
+			i=lab8ptr[iieff].i;
+			j=lab8ptr[iieff].j;
+			}
+		else
+			{
+			//!! not tested
+			int iieff = (ii&0xfffffffe) + 1 - (ii&1);
+			i=lab16ptr[iieff].i;
+                        j=lab16ptr[iieff].j;
+			}
+		//cout <<"test2 "<<ii<<" "<<i<<" "<<j<<" "<<buf[ii+1]<<endl;
+		if(i<=0||i>x.nrows()) laerror("i index out of range");
+		if(j<=0||j>x.ncols()) laerror("j index out of range");
+		x(i-1,j-1) = buf[ii+1];
+		}
+	}
+while(!h.h.last);
+last=h.h.last;
+return nblocks;
+}
+

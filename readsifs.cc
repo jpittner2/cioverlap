@@ -29,13 +29,33 @@ sigtraceback(SIGFPE,1);
 cout.setf(ios::fixed);
     cout.precision(12);
 
-if(argc<2) laerror("missing argument");
+if(argc<2) 
+	{
+	cout <<"Usage: readsifs file\n";
+	cout <<"Stores data as NRSMat (without dimensions) in file.itypeb\n";
+	exit(1);
+	}
 --argc; ++argv;
 int f=open(*argv,O_RDONLY|O_LARGEFILE);
 
 sifs sif(f);
 
-cout <<"here\n";
+cout <<"SIFS headers\n";
+cout <<sif<<endl;
+NRSMat<REAL> x;
+int itypea,itypeb,last;
+REAL fcore;
+int res;
+do{
+res=read_sifs_onel(sif,x,itypea,itypeb,last,fcore);
+//cout <<x;
+cout <<"read integral blocks "<<res<<" last "<<last<<" "<<itypea<<" "<<itypeb<<" "<<fcore<<"\n";
+char name[256];
+sprintf(name,"%s.%d",*argv,itypeb);
+int g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
+x.put(g,false);
+close(g);
+} while (res>0);
 
 close(f);
 }
