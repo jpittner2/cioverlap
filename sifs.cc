@@ -160,7 +160,7 @@ do
 	if(h.h.itypea==2)  laerror("itypea 2 unsupported");
 	if(h.h.itypea==3) {lseek64(s.fd,start,SEEK_SET); return -3;}
 	if(h.h.ifmt>1) laerror("wrong ifmt");
-	//check (NUM<=N1MAX)@@@
+	if(h.h.num <0 || h.h.num > s.infos[2]) laerror("excessive number of integrals in block");
 
 	//process block
 	fcore = buf[h.h.num+1];
