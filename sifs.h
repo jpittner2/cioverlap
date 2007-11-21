@@ -3,7 +3,9 @@
 
 #include "la.h"
 
-typedef long FREC; //type with a size matching to fortran sequential I/O record separator - change as necessary
+#include "fourindex.h"
+
+typedef unsigned int FREC; //type with a size matching to fortran sequential I/O record separator - change as necessary
 typedef int INT; //same...
 
 typedef char SLABEL[4];
@@ -61,6 +63,7 @@ class sifs
 	INT *mtypes;
 	NRMat<INT> map;
 	off64_t dataoffset;
+	off64_t data2offset;
 	int fd;
         };
 
@@ -93,10 +96,131 @@ struct bit16ind4
         } __attribute__((packed)) ;
 
 
-int read_sifs_onel(const sifs &sifs, NRSMat<REAL> &r, int &itypea, int &itypeb, int &last, REAL &fcore); //returns nblocks read on success, -1 on file end, -2 on error, -3 if 2-el integrals are found
+int read_sifs_onel(sifs &sifs, NRSMat<REAL> &r, int &itypea, int &itypeb, int &last, REAL &fcore); //returns nblocks read on success, -1 on file end, -2 on error, -3 if 2-el integrals are found
 
 ostream& operator<<(ostream &o, const sifs &s);
 ostream& operator<<(ostream &o, const block_header &b);
+
+
+template<typename I, typename T>
+class fourindex_sifs {
+private: //at the moment for simplicity forbid some operations, otherwise reference counting on the buffer has to be done
+	fourindex_sifs();
+	fourindex_sifs(const fourindex_sifs &rhs);
+	fourindex_sifs & operator=(const fourindex_sifs &rhs);
+protected:
+	off64_t offset0;
+	matel4stored<I,T> matel;
+	REAL *buffer;
+	int fd;
+	int nn;
+
+	//methods
+	void tryread() const
+		{
+		//const_cast<fourindex_sifs<I,T> *>(this)->current=NULL;
+		//
+		}
+	void next() const { };
+	bool eof() const {return 0; };
+
+
+public:
+        fourindex_sifs(const sifs &s)
+		{
+		fd= s.fd;
+		offset0 = lseek64(fd,0L,SEEK_CUR);
+		nn=s.header.nbas;
+		}
+	~fourindex_sifs() {if(buffer) delete[] buffer;}
+	void rewind() const {if(offset0!=lseek64(fd,offset0,SEEK_SET)) {perror("seek error"); laerror("cannot seek in fourindex_sifs");} };
+	int size() const {return nn;}
+
+	//file output
+	void put(I i, I j, I k, I l, const T &elem);
+	void flush();
+	
+
+//iterator and permute-iterator are both implemented as poiters to the original class, using private functions of this class
+//this is possible, since one instance of this class can have only one active iterator at a time
+	
+//iterator
+        typedef class iterator {
+        private:
+                const fourindex_sifs *base; 
+        public:
+		iterator() {};
+                iterator(const fourindex_sifs *p): base(p) {};
+                ~iterator() {};
+                bool operator!=(const iterator &rhs) const {return base!=rhs.base;} //should only be used for comparison with end()
+                iterator &operator++() {if(base) base->next(); if(base->eof()) base=NULL; return *this;} 
+		iterator operator++(int) {laerror("postincrement not possible");}
+                const matel4stored<I,T> * operator->() const {return &base->matel;}
+                const matel4stored<I,T> & operator*() const {return base->matel;}
+		bool notNULL() const {return base;}
+        };
+        iterator begin() const {rewind(); tryread(); if(!eof()) return this; else return NULL;}
+        iterator end() const {return iterator(NULL);}
+
+
+//piterator ... iterate over all allowed permutations; conveniently expressed via the basic iterator which does the block-buffering
+        typedef class piterator {
+        private:
+                fourindex_sifs *base;
+		matel4<I,T> my;
+		int permindex;
+		typename fourindex_sifs::iterator it;
+
+		//private methods
+                void setup(void) //make a copy of *it to my with scaled element and anti/permuted indices
+                        {
+                        if(base->symmetry==undefined_symmetry) laerror("fourindex symmetry has not been set");
+                        if(!it.notNULL()) {permindex=0; memset(&my,0,sizeof(my)); return;} //we rely that end() is NULL
+                        for(int i=0; i<4; ++i)
+                                my.index.packed[i] = it->index.packed[fourindex_permutations[base->symmetry][permindex][i]];
+                        my.elem = it->elem * fourindex_permutations[base->symmetry][permindex][4];
+                        //redundancy due to possibly equal indices
+                        //if the processing of individual term becomes very costly, an alternative would be to screen permutations yielding identical result
+			symmetry_faktor(base->symmetry, it->index, my.elem);
+                        };
+        public:
+		piterator() {};
+                piterator(fourindex_sifs *p): base(p),permindex(0) {if(p) {it=p->begin(); setup();}};
+		piterator(fourindex_sifs &x): base(&x),permindex(0) {it= x.begin(); setup();};
+                ~piterator() {};
+                bool operator!=(const piterator &rhs) const {return base!=rhs.base;} //should only be used for comparison with end()
+                piterator &operator++() {if(++permindex>=fourindex_permnumbers[base->symmetry]) {permindex=0; ++it;} if(it.notNULL()) setup(); else base=NULL; return *this;} 
+		piterator operator++(int) {laerror("postincrement not possible");}
+                const matel4<I,T> * operator->() const {return &my;}
+                const matel4<I,T> & operator*() const {return my;}
+		bool end(void) {return !base;}
+                bool notend(void) {return base;}
+	};
+	piterator pbegin() {return piterator(*this);}
+	piterator pend() const {return piterator(NULL);} //inefficient, use end() or notend() instead
+
+
+};
+
+
+template <class I, class T>
+ostream& operator<<(ostream &s, const fourindex_sifs<I,T> &x)
+                {
+                int n;
+                n=x.size();
+                s << n << '\n';
+                typename fourindex_sifs<I,T>::iterator it=x.begin();
+                while(it!=x.end())
+                        {
+                        s << (typename LA_traits_io<I>::IOtype)it->index.indiv.i << ' ' << (typename LA_traits_io<I>::IOtype)it->index.indiv.j<<  ' ' <<(typename LA_traits_io<I>::IOtype)it->index.indiv.k << ' ' << (typename LA_traits_io<I>::IOtype)it->index.indiv.l  << ' ' << (typename LA_traits_io<T>::IOtype) it->elem << '\n';
+                        ++it;
+                        }
+                s << "-1 -1 -1 -1\n";
+                return s;
+                }
+
+
+
 
 
 #endif
