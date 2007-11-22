@@ -37,25 +37,75 @@ if(argc<2)
 	}
 --argc; ++argv;
 int f=open(*argv,O_RDONLY|O_LARGEFILE);
+if(f<=0) {perror("open:"); laerror("cannot open file for reading");}
 
 sifs sif(f);
 
 cout <<"SIFS headers\n";
 cout <<sif<<endl;
+
+{
+char name[256];
+sprintf(name,"%s0",*argv);
+int g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
+write(g,sif.energies,sizeof(REAL));
+write(g,&sif.header.nbas,sizeof(int));
+write(g,&sif.header.nbas,sizeof(int));
+close(g);
+}
+
 NRSMat<REAL> x;
+NRSMat<REAL> s;
+NRSMat<REAL> h(0.,sif.header.nbas);
 int itypea,itypeb,last;
 REAL fcore;
 int res;
 do{
 res=read_sifs_onel(sif,x,itypea,itypeb,last,fcore);
 //cout <<x;
-cout <<"read integral blocks "<<res<<" last "<<last<<" "<<itypea<<" "<<itypeb<<" "<<fcore<<"\n";
-char name[256];
-sprintf(name,"%s.%d",*argv,itypeb);
-int g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
-x.put(g,false);
-close(g);
+cout <<"read number of integral blocks "<<res<<" last "<<last<<" itypea "<<itypea<<" itypeb "<<itypeb<<" fcore "<<fcore<<"\n";
+if(res>0)
+	{
+	char name[256];
+	sprintf(name,"%s.%d.%d",*argv,itypea,itypeb);
+	int g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
+	x.put(g,true);
+	close(g);
+	if(itypea==0 && itypeb==0) s=x;
+	if(itypea==0 && (itypeb==1 || itypeb==2)) h+=x;
+	}
 } while (res>0);
+
+{
+char name[256];
+sprintf(name,"%s1S",*argv);
+int g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
+s.put(g,false);
+close(g);
+sprintf(name,"%s1H",*argv);
+g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
+h.put(g,false);
+close(g);
+}
+
+//read 2-el integrals
+if(sif.infos[0]==2) 
+	{
+	close(f);
+	char name[256];
+        sprintf(name,"%s2",*argv);
+	f=open(name,O_RDONLY|O_LARGEFILE);
+	if(f<=0) {perror("open:"); laerror("cannot open file for reading");}
+	cout << "continuing from file "<<name<<endl;
+	sif.fd=f;
+	}
+else
+	{
+	if(res!= -3) laerror("2-electron integrals not found while fsplit==1");
+	}
+
+fourindex_sifs<unsigned char, REAL> twoel(sif);
+cout <<twoel;
 
 close(f);
 }

@@ -17,6 +17,24 @@
 
 #include "sifs.h"
 
+#if 0
+ssize_t readall(int fd, void *buf, size_t count)
+{
+ssize_t r;
+size_t len=0;
+do 
+	{
+	r=read(fd, ((char *)buf)+len, count-len);
+	cout <<"READ "<<count-len<<" "<<r<<endl;
+	if(r<0) {perror("read error"); return r;}
+	if(r==0) return len;
+	len+=r;
+	}
+while(len<count);
+return len;
+}
+#endif
+
 sifs::sifs(int f)
 {
 fd=f;
@@ -25,9 +43,9 @@ lseek64(f,0L,SEEK_SET);
 FREC mark1,mark2;
 
 //read first record
-if(sizeof(FREC)!= read(f,&mark1,sizeof(FREC))) laerror("cannot read sif file 1a");
-if(sizeof(sifs_header)!= read(f,&header,sizeof(sifs_header))) laerror("cannot read sif file 3a");
-if(sizeof(FREC)!= read(f,&mark2,sizeof(FREC))) laerror("cannot read sif file 2a");
+if(sizeof(FREC)!= readall(f,&mark1,sizeof(FREC))) laerror("cannot read sif file 1a");
+if(sizeof(sifs_header)!= readall(f,&header,sizeof(sifs_header))) laerror("cannot read sif file 3a");
+if(sizeof(FREC)!= readall(f,&mark2,sizeof(FREC))) laerror("cannot read sif file 2a");
 if(mark1!=mark2) laerror("record mismatch in sif file 1a");
 
 //allocate
@@ -42,20 +60,20 @@ mtypes= new INT[header.nmap];
 map.resize(header.nmap,header.nbas);
 
 //and read from second record
-if(sizeof(FREC)!= read(f,&mark1,sizeof(FREC))) laerror("cannot read sif file 1b");
-if(header.ntitle*sizeof(TITLE) != read(f,titles,header.ntitle*sizeof(TITLE))) laerror("cannot read sif file 3b");
-if(header.nsym*sizeof(INT)  != read(f,nbpsy,header.nsym*sizeof(INT))) laerror("cannot read sif file 4b");
-if(header.nsym*sizeof(SLABEL)  != read(f,slabel,header.nsym*sizeof(SLABEL))) laerror("cannot read sif file 5b");
-if(header.ninfo*sizeof(INT)  != read(f,infos,header.ninfo*sizeof(INT))) laerror("cannot read sif file 6b");
-if(header.nbas*sizeof(BFNLAB) != read(f,bfnlabs,header.nbas*sizeof(BFNLAB))) laerror("cannot read sif file 7b");
-if(header.nenergy*sizeof(INT)  != read(f,etypes,header.nenergy*sizeof(INT))) laerror("cannot read sif file 8b");
-if(header.nenergy*sizeof(REAL) != read(f,energies,header.nenergy*sizeof(REAL))) laerror("cannot read sif file 9b");
-if(header.nmap*sizeof(INT)  != read(f,mtypes,header.nmap*sizeof(INT))) laerror("cannot read sif file 10b");
+if(sizeof(FREC)!= readall(f,&mark1,sizeof(FREC))) laerror("cannot read sif file 1b");
+if(header.ntitle*sizeof(TITLE) != readall(f,titles,header.ntitle*sizeof(TITLE))) laerror("cannot read sif file 3b");
+if(header.nsym*sizeof(INT)  != readall(f,nbpsy,header.nsym*sizeof(INT))) laerror("cannot read sif file 4b");
+if(header.nsym*sizeof(SLABEL)  != readall(f,slabel,header.nsym*sizeof(SLABEL))) laerror("cannot read sif file 5b");
+if(header.ninfo*sizeof(INT)  != readall(f,infos,header.ninfo*sizeof(INT))) laerror("cannot read sif file 6b");
+if(header.nbas*sizeof(BFNLAB) != readall(f,bfnlabs,header.nbas*sizeof(BFNLAB))) laerror("cannot read sif file 7b");
+if(header.nenergy*sizeof(INT)  != readall(f,etypes,header.nenergy*sizeof(INT))) laerror("cannot read sif file 8b");
+if(header.nenergy*sizeof(REAL) != readall(f,energies,header.nenergy*sizeof(REAL))) laerror("cannot read sif file 9b");
+if(header.nmap*sizeof(INT)  != readall(f,mtypes,header.nmap*sizeof(INT))) laerror("cannot read sif file 10b");
 map.get(f,false);
-if(sizeof(FREC)!= read(f,&mark2,sizeof(FREC))) laerror("cannot read sif file 2b");
+if(sizeof(FREC)!= readall(f,&mark2,sizeof(FREC))) laerror("cannot read sif file 2b");
 if(mark1!=mark2) laerror("record mismatch in sif file 1b");
 dataoffset=lseek64(f,0L,SEEK_CUR);
-
+data2offset=0L;
 }
 
 ostream& operator<<(ostream &o, const  block_header &b)
@@ -90,7 +108,7 @@ for(int i=0; i<s.header.nsym; ++i) o<< s.nbpsy[i]<<" "<<s.slabel[i]<<endl;
 
 o<<"INFOS:\n";
 for(int i=0; i<s.header.ninfo; ++i) o<< s.infos[i] <<" ";
-if(s.infos[0]==2) o<<"2-el integrals separately\n"; else o<<"2-el integrals inthe same file\n";
+if(s.infos[0]==2) o<<"2-el integrals separately\n"; else o<<"2-el integrals in the same file\n";
 o<< "1-el integral record length = "<<s.infos[1]<<endl;
 o<< "max number of 1-el integrals in the record = "<<s.infos[2]<<endl;
 o<< "2-el integral record length = "<<s.infos[3]<<endl;
@@ -115,7 +133,7 @@ return o;
 }
 
 
-int read_sifs_onel(const sifs &s, NRSMat<REAL> &x, int &itypea, int &itypeb, int &last, REAL &fcore)
+int read_sifs_onel(sifs &s, NRSMat<REAL> &x, int &itypea, int &itypeb, int &last, REAL &fcore)
 {
 FREC mark1,mark2;
 REAL buf[s.infos[1]];
@@ -130,12 +148,12 @@ int nblocks=0;
 last=0;
 do	
 	{
-	r=read(s.fd,&mark1,sizeof(FREC));
+	r=readall(s.fd,&mark1,sizeof(FREC));
 	if(r<0) return -2;
 	if(r==0) return -1;
 	if(r!=sizeof(FREC)) laerror("inconsistent block");
 	if(mark1>sizeof(REAL)*s.infos[1]) laerror("unexpectedly large block");
-	if(mark1!=read(s.fd,&buf,mark1)) laerror("cannot read block");
+	if(mark1!=readall(s.fd,&buf,mark1)) laerror("cannot read block");
 	h.r=buf[0];
 	if(first) 
 		{
@@ -149,7 +167,7 @@ do
 		if(itypeb!=h.h.itypeb) laerror("inconsistent itypeb");
 		}
 	//cout <<h.h<<endl;
-	if(sizeof(FREC)!=read(s.fd,&mark2,sizeof(FREC))) laerror("inconsistent block 2");
+	if(sizeof(FREC)!=readall(s.fd,&mark2,sizeof(FREC))) laerror("inconsistent block 2");
 	if(mark1!=mark2) laerror("inconsistent block 3");
 	++nblocks;
 
@@ -157,8 +175,8 @@ do
 	if(h.h.reserved) laerror("reserved should be 0");
 	if(h.h.ibvtyp) laerror("nonzero ibvtyp unsupported");
 	if(h.h.itypea>3)  laerror("itypea>3 unsupported");
-	if(h.h.itypea==2)  laerror("itypea 2 unsupported");
-	if(h.h.itypea==3) {lseek64(s.fd,start,SEEK_SET); return -3;}
+	//if(h.h.itypea==2)  stored in SMAT but antisymmetric matrix!
+	if(h.h.itypea==3) {s.data2offset=start; lseek64(s.fd,start,SEEK_SET); return -3;}
 	if(h.h.ifmt>1) laerror("wrong ifmt");
 	if(h.h.num <0 || h.h.num > s.infos[2]) laerror("excessive number of integrals in block");
 

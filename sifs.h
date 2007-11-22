@@ -5,6 +5,9 @@
 
 #include "fourindex.h"
 
+//extern ssize_t readall(int fd, void *buf, size_t count);
+#define readall read
+
 typedef unsigned int FREC; //type with a size matching to fortran sequential I/O record separator - change as necessary
 typedef int INT; //same...
 
@@ -112,17 +115,81 @@ protected:
 	off64_t offset0;
 	matel4stored<I,T> matel;
 	REAL *buffer;
+	bit8ind4 *lab8;
+	bit16ind4 *lab16;
 	int fd;
 	int nn;
+	int last;
+	int ninteg;
+	int iinteg;
+	bool first;
+	int itypea,itypeb;
+	int nblocks;
+	int blocksize;
+	int maxinteg;
+	int ifmt;
 
 	//methods
-	void tryread() const
+	void tryread() 
 		{
+		FREC mark1,mark2;
+		block_header_real h;
+
 		//const_cast<fourindex_sifs<I,T> *>(this)->current=NULL;
-		//
+		if(last && iinteg>=ninteg) return;
+		int r=readall(fd,&mark1,sizeof(FREC));
+		if(r<=0) laerror("unexpected end of file while reading 2-electron");
+		if(r!=sizeof(FREC)) laerror("inconsistent block");
+		if(mark1>sizeof(T)*blocksize) laerror("unexpectedly large block 2");
+		if(mark1!=readall(fd,buffer,mark1)) laerror("cannot read block 2");
+		h.r=buffer[0];
+		if(first)
+                	{
+                	itypea=h.h.itypea;
+                	itypeb=h.h.itypeb;
+                	first=0;
+			if(h.h.ifmt==0 && sizeof(I)!=1 || h.h.ifmt==1 && sizeof(I)!=2) laerror("recompile with appropriate integral index type");
+                	}
+        	else
+                	{
+                	if(itypea!=h.h.itypea) laerror("inconsistent itypea 2");
+                	if(itypeb!=h.h.itypeb) laerror("inconsistent itypeb 2");
+                	}
+        	//cout <<h.h<<endl;
+		if(sizeof(FREC)!=readall(fd,&mark2,sizeof(FREC))) laerror("inconsistent block 2");
+		if(mark1!=mark2) laerror("inconsistent block 3");
+        	++nblocks;
+		//check block
+		if(h.h.reserved) laerror("reserved should be 0");
+	        if(h.h.ibvtyp) laerror("nonzero ibvtyp unsupported");
+       	        if(h.h.itypea!=3)  laerror("unsupported itypea");
+		if(h.h.ifmt>1) laerror("wrong ifmt");
+	        if(h.h.num > maxinteg) laerror("excessive number of integrals in block 2");
+		ninteg=h.h.num;
+		last=h.h.last;
+		ifmt=h.h.ifmt;
+		iinteg=0;
+		lab8 = (bit8ind4 *) &buffer[h.h.lab1-1];
+        	lab16 = (bit16ind4 *) &buffer[h.h.lab1-1];
+		setupmatel();
 		}
-	void next() const { };
-	bool eof() const {return 0; };
+	void setupmatel() 
+		{
+		matel.elem=buffer[iinteg+1];
+		if(ifmt==0)
+			{
+			//possible endianity non-portability!!!
+			int ii = (iinteg&0xfffffffe) + 1 - (iinteg&1);
+			memcpy(&matel.index,lab8+ii,4*sizeof(I));
+			}
+		else
+			{
+			//!! not tested
+			memcpy(&matel.index,lab16+iinteg,4*sizeof(I));
+			}
+		}
+	void next() {++iinteg; if(iinteg>=ninteg) tryread(); else setupmatel(); }
+	bool eof() const {return last && iinteg>=ninteg; }
 
 
 public:
@@ -131,14 +198,24 @@ public:
 		fd= s.fd;
 		offset0 = lseek64(fd,0L,SEEK_CUR);
 		nn=s.header.nbas;
+		maxinteg=s.infos[4];
+		blocksize=s.infos[3];
+		if(sizeof(T)!=8) laerror("recompile with a proper element type");
+		buffer= new T[blocksize];
+		//cout <<"allocated "<<blocksize*sizeof(T)<<endl;
+		nblocks=last=iinteg=ninteg=0;
+		first=1;
 		}
 	~fourindex_sifs() {if(buffer) delete[] buffer;}
-	void rewind() const {if(offset0!=lseek64(fd,offset0,SEEK_SET)) {perror("seek error"); laerror("cannot seek in fourindex_sifs");} };
+	void rewind() {if(offset0!=lseek64(fd,offset0,SEEK_SET)) {perror("seek error"); laerror("cannot seek in fourindex_sifs");} nblocks=iinteg=ninteg=last=0;};
 	int size() const {return nn;}
+	int typea() const {return itypea;}
+	int typeb() const {return itypeb;}
+	int blocks() const {return nblocks;}
 
 	//file output
-	void put(I i, I j, I k, I l, const T &elem);
-	void flush();
+	void put(I i, I j, I k, I l, const T &elem);//@@@to be done
+	void flush();//@@@to be done
 	
 
 //iterator and permute-iterator are both implemented as poiters to the original class, using private functions of this class
@@ -147,10 +224,10 @@ public:
 //iterator
         typedef class iterator {
         private:
-                const fourindex_sifs *base; 
+                fourindex_sifs *base; 
         public:
 		iterator() {};
-                iterator(const fourindex_sifs *p): base(p) {};
+                iterator(fourindex_sifs *p): base(p) {};
                 ~iterator() {};
                 bool operator!=(const iterator &rhs) const {return base!=rhs.base;} //should only be used for comparison with end()
                 iterator &operator++() {if(base) base->next(); if(base->eof()) base=NULL; return *this;} 
@@ -159,7 +236,7 @@ public:
                 const matel4stored<I,T> & operator*() const {return base->matel;}
 		bool notNULL() const {return base;}
         };
-        iterator begin() const {rewind(); tryread(); if(!eof()) return this; else return NULL;}
+        iterator begin()  {rewind(); tryread(); if(!eof()) return this; else return NULL;}
         iterator end() const {return iterator(NULL);}
 
 
@@ -204,7 +281,7 @@ public:
 
 
 template <class I, class T>
-ostream& operator<<(ostream &s, const fourindex_sifs<I,T> &x)
+ostream& operator<<(ostream &s, fourindex_sifs<I,T> &x)
                 {
                 int n;
                 n=x.size();
