@@ -105,7 +105,17 @@ else
 	}
 
 fourindex_sifs<unsigned char, REAL> twoel(sif);
-cout <<twoel;
-
+//cout <<twoel;
+char name[256];
+sprintf(name,"%s2E",*argv);
+int g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
+fourindex_ext<unsigned char, REAL> twoel2(g,twoelectronrealmullikan,twoel.size());
+fourindex_sifs<unsigned char, REAL>::iterator it=twoel.begin();
+while(it!=twoel.end())
+	{
+	twoel2.put(*it);
+	++it;
+	}
+close(g);
 close(f);
 }
