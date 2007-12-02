@@ -124,6 +124,7 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 
 
 {
+//@@@@ more efficient - split alpha and beta parts!!!
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 //cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 //cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
@@ -281,8 +282,7 @@ slaterbasis slaters(sl,nelec);
 bool permuteslvectors=false;
 {
 struct stat buf;
-if(fstat(slaterpermfile,&buf)) laerror("cannot stat slaterpermfile");
-if(buf.st_size>0) permuteslvectors=true;
+if(! fstat(slaterpermfile,&buf)) if(buf.st_size>0) permuteslvectors=true;
 }
 if(reorderslbasis && !permuteslvectors) //was not reordered previously
 	{
@@ -362,7 +362,7 @@ if(make_excitlist)
 			allowedlist[ntot++]=j;
 			skipthis:;
 			}
-		//cout <<"For "<<i<< " "<<ntot <<endl;
+		cout <<"For "<<i<< " "<<ntot <<endl;
 		//write the list for i-th slater
 		if(ntot>maxlen) maxlen=ntot;
 		if(sizeof(lexindex)!=write(excitlistfile,&ntot,sizeof(lexindex))) laerror("write error");

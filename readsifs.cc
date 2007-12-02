@@ -31,11 +31,22 @@ cout.setf(ios::fixed);
 
 if(argc<2) 
 	{
-	cout <<"Usage: readsifs file\n";
-	cout <<"Stores data as NRSMat (without dimensions) in file.itypeb\n";
+	cout <<"Usage: readsifs [-1] file\n";
+	cout <<"Stores one-electron as NRSMat (with dimensions) in file.itypea.itypeb and S,H without dimensions for tinyscf\n";
+	cout <<"and converts the two-electron integrals to fourindex_ext format\n";
 	exit(1);
 	}
 --argc; ++argv;
+
+bool oneonly=false;
+if(!strcmp(*argv,"-1"))
+        {
+        ++argv;
+        --argc;
+        oneonly=true;
+        }
+
+
 int f=open(*argv,O_RDONLY|O_LARGEFILE);
 if(f<=0) {perror("open:"); laerror("cannot open file for reading");}
 
@@ -87,6 +98,8 @@ g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
 h.put(g,false);
 close(g);
 }
+
+if(oneonly) exit(0);
 
 //read 2-el integrals
 if(sif.infos[0]==2) 

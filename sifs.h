@@ -128,6 +128,7 @@ protected:
 	int blocksize;
 	int maxinteg;
 	int ifmt;
+	fourindexsymtype symmetry;
 
 	//methods
 	void tryread() 
@@ -205,6 +206,7 @@ public:
 		//cout <<"allocated "<<blocksize*sizeof(T)<<endl;
 		nblocks=last=iinteg=ninteg=0;
 		first=1;
+		symmetry=twoelectronrealmullikan;
 		}
 	~fourindex_sifs() {if(buffer) delete[] buffer;}
 	void rewind() {if(offset0!=lseek64(fd,offset0,SEEK_SET)) {perror("seek error"); laerror("cannot seek in fourindex_sifs");} nblocks=iinteg=ninteg=last=0;};

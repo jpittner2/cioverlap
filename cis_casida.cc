@@ -26,7 +26,7 @@
 #include "qsort.h"
 
 
-void do_cis_casida(int ncore, int nocc, int nvirt, bool orthonormalize)
+void do_cis_casida(int ncore, int nocc, int nvirt, bool orthonormalize, bool do_casida)
 {
 
 NRVec<REAL> energies, orbener;
@@ -60,23 +60,29 @@ for(int i=0; i<nstate-1; ++i)
 			{
 			cis_coefs(i,0)=0.;
 			cis_coefs(i,1+2*(iocc*nvirt+ivirt)) = 
-			cis_coefs(i,1+2*(iocc*nvirt+ivirt)+1) = tddft_coefs[i](iocc,ivirt) * norm * sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0]));
-			cout <<"casida "<<i<<" "<<iocc<<" "<<ivirt<<" "<< sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0])) <<" "<< tddft_coefs[i](iocc,ivirt)<<" "<<cis_coefs(i,1+2*(iocc*nvirt+ivirt)) <<endl;
+			cis_coefs(i,1+2*(iocc*nvirt+ivirt)+1) = tddft_coefs[i](iocc,ivirt) * norm * 
+					(do_casida?
+				sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0]))
+				:1.);
+			//cout <<"casida "<<i<<" "<<iocc<<" "<<ivirt<<" "<< sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore]) / (energies[i+1] - energies[0])) <<" "<< tddft_coefs[i](iocc,ivirt)<<" "<<cis_coefs(i,1+2*(iocc*nvirt+ivirt)) <<endl;
 			}
 	//normalize
+	if(do_casida)
+	{
 	REAL s=xdot(cis_coefs.ncols(),cis_coefs[i],1,cis_coefs[i],1);
 	s=1./sqrt(s);
 	for(int k=0; k<cis_coefs.ncols(); ++k) cis_coefs[i][k] *= s;
+	}
 
 	for(int j=0; j<=i; ++j) casidaoverlaps(i,j) = cis_coefs.row(i) * cis_coefs.row(j);
 	}
 
-cerr <<"overlap matrix of Casida wavefunctions " << casidaoverlaps;
+cout <<"overlap matrix of Casida wavefunctions " << casidaoverlaps;
 
 //orthonormalize
 NRMat<REAL> cis_coefs_new = sqrtinv(casidaoverlaps) * cis_coefs;
 
-cerr << "check after orthonormalization" << cis_coefs_new * cis_coefs_new.transpose();
+cout << "check after orthonormalization" << cis_coefs_new * cis_coefs_new.transpose();
 
 //phase alignment with previous step, are MO's aligned?
 //is NOT done here, the final CI overlaps are being aligned
@@ -97,7 +103,9 @@ sigtraceback(SIGFPE,1);
 #endif
 
 bool orthonormalize=false;
+bool do_casida=false;
 if(argc>1 && !strcmp(*++argv,"-o")) orthonormalize=true;
+if(argc>1 && !strcmp(*++argv,"-c")) do_casida=true;
 
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
@@ -106,7 +114,7 @@ cout.setf(ios::fixed);
 int ncore,nocc,nvirt;
 cin >>ncore >>nocc >>nvirt;
 
-do_cis_casida(ncore,nocc,nvirt,orthonormalize);
+do_cis_casida(ncore,nocc,nvirt,orthonormalize,do_casida);
 }
 
 

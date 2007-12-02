@@ -26,8 +26,8 @@ sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 #endif
 
-cout.setf(ios::fixed);
-    cout.precision(12);
+cout.setf(ios::scientific);
+    cout.precision(16);
 
 int dim=0;
 if(argc>2 && !strcmp(*++argv,"-d")) {sscanf(*++argv,"%d",&dim);}

@@ -151,6 +151,7 @@ public:
 	slaterdet() : NRVec<spinorbindex>() {};
 	slaterdet(const int nelec) : NRVec<spinorbindex>(nelec) {};
 	slaterdet(const slaterdet &rhs) : NRVec<spinorbindex>(rhs) {};
+	slaterdet(const spinorbindex *x, const int nelec) : NRVec<spinorbindex>(x,nelec) {};
 	int compare(const slaterdet &rhs);
 	bool operator>(const slaterdet &rhs) {return compareslaterdet(nn,v,rhs.v)>0;};
 	bool operator<(const slaterdet &rhs) {return compareslaterdet(nn,v,rhs.v)<0;};
