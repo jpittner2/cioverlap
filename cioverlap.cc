@@ -78,7 +78,6 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 	const NRMat<REAL> &brasl,const NRMat<REAL> &ketsl,const NRMat<REAL> &Smo,int ncore,int mo,
 	bool inversedorbitals,unsigned long *computedcount,SparseMat<REAL> &Ssl)
 {
-cout <<"entering perform_overlap "<<i<<" "<<j<<endl;
 			lexindex k;
 			if(needpermute) //only general need in principle
 				{
@@ -143,10 +142,12 @@ NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,in
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
 cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
-#endif
 //cout <<"submatrix = \n"<<overlaps;
+#endif
 REAL d=determinant_destroy(overlaps);
+#ifdef debug
 cout <<"result = "<<d<<endl;
+#endif
 ++ *computedcount;
 Ssl.add(itrue,ktrue,d);
 }
