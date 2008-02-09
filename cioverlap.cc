@@ -78,6 +78,7 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 	const NRMat<REAL> &brasl,const NRMat<REAL> &ketsl,const NRMat<REAL> &Smo,int ncore,int mo,
 	bool inversedorbitals,unsigned long *computedcount,SparseMat<REAL> &Ssl)
 {
+cout <<"entering perform_overlap "<<i<<" "<<j<<endl;
 			lexindex k;
 			if(needpermute) //only general need in principle
 				{
@@ -90,12 +91,24 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 					if(ee<0) permuted[e]= -permuted[e];
 					if(permuted[e]!=ee) waspermuted=true;
 					}
-				if(waspermuted) permuted.sort();
 				
 				if(waspermuted)
 					{
+					permuted.sort();
 					k=permuted.find(slaters,slaterorder); 
-					if(k<0) laerror("permuted slater determinant outside CI");
+#ifdef debug
+					cout << "original determinant "<<slaters.row(j)<<endl;
+					cout << "permuted determinant "<<j<<" "<<k<<" : "<<permuted<<endl;
+					cout <<" ci size = "<<slaters.nrows()<<endl;
+#endif
+					if(k == (lexindex)-1) 
+						{
+#ifdef debug
+						cout <<"WARNING: permuted slater determinant outside CI, computed overlap will be inaccurate\n";
+#endif
+						++ (*skipcount);
+						return;
+						}
 					}
 				else
 					k=j;
@@ -126,12 +139,14 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 {
 //@@@@ more efficient - split alpha and beta parts!!!
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
-//cout <<"Ssl "<<i<<" "<<k<<" (j "<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
-//cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
-//cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
+#ifdef debug
+cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
+cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
+cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
+#endif
 //cout <<"submatrix = \n"<<overlaps;
 REAL d=determinant_destroy(overlaps);
-//cout <<"result = "<<d<<endl;
+cout <<"result = "<<d<<endl;
 ++ *computedcount;
 Ssl.add(itrue,ktrue,d);
 }
@@ -274,8 +289,11 @@ NRVec<int> bra2ketperm(mo+1); //index from 1 over active
 			}
 	else for(int i=0; i<mo; ++i) bra2ketperm[i+1]=bra2ket[ncore+i]-ncore+1;
 	}
-cout <<"bra2ketperm "<<bra2ketperm;
+cout <<"bra2ketperm "<<bra2ketperm<<endl;
+cout <<"needpermute "<<needpermute<<endl;
 
+needpermute=false;
+cout <<"application of the permutation has been switched off, since typically the determinants from permuted orbitals are outside of the CI space anyway\n";
 
 //read the slater basis into memory
 slaterbasis slaters(sl,nelec);
@@ -308,6 +326,9 @@ if(reorderslbasis && !permuteslvectors) //was not reordered previously
 	}
 lseek(slaterfile,0,SEEK_SET);
 slaters.get(slaterfile,false);
+#ifdef debug
+cout <<"slater basis "<<slaters<<endl;
+#endif
 
 //precompute and store in a file a list giving all determinants to consider from given one in the Ssl computation
 //Note: symmetry of non-neglected Ssl entries is not in general present, if the bra2ket permutation has cycles longer than two
@@ -406,15 +427,14 @@ for(lexindex i=0; i<sl; ++i)
 cout<< "overlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
 slaters.resize(0,0);// free memory
 
-
-/*
+#ifdef debug
 NRMat<REAL>Ssltest(Ssl);
 for(lexindex i=0; i<sl; ++i) for(lexindex j=0; j<sl; ++j)
 	{
 	if(abs(Ssltest(i,j))>.01) cout <<"Ssl "<<i<<" "<<j<<" = "<<Ssltest(i,j)<<endl;
 	//cout <<"Ssl asymetry "<<i<<" "<<j<<" "<<Ssltest(i,j)-Ssltest(j,i) <<" from "<<Ssltest(i,j)<<endl;
 	}
-*/
+#endif
 
 cout <<"Number of computed overlap determinants = "<<computedcount<<endl;
 if(screeningthr>0) cout <<"Number of skipped determinants at screening threshold "<<screeningthr<<" = "<<skipcount<<endl;
@@ -544,6 +564,11 @@ f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open eivectors2");laerror
 kets.get(f,true,true);
 close(f);
 
+#ifdef debug
+cout <<"test eivectors1 (bras) "<<bras<<endl;
+cout <<"test eivectors2 (kets) "<<kets<<endl;
+#endif
+
 NRMat<REAL> Sraw;
 cin >>Sraw;
 NRMat<REAL> braLCAO,ketLCAO;
@@ -641,6 +666,7 @@ if(aligncolumns) SCI.transposeme();
 if(alignrows||aligncolumns)
 	{
 	NRVec<REAL> phases;
+/*WRONG - "overcorrecting"
 	//apply old phases if available to columns
 	int f=open("phases.old",O_RDONLY); 
 	if(f>=0)
@@ -650,6 +676,7 @@ if(alignrows||aligncolumns)
 		if(phases.size() != SCI.ncols()) laerror("size mismatch in phases.old");
 		for(int j=0; j<SCI.ncols(); ++j) for(int i=0; i<SCI.nrows(); ++i) SCI(i,j) *= phases[j];
 		}
+*/
 
 	phases.resize(SCI.nrows());
 
@@ -675,6 +702,7 @@ if(alignrows||aligncolumns)
 	if(p<0) laerror("cannot write-open phases");
 	phases.put(p,true);
 	close(p);
+	cout <<"Phases aligned:\n"<<phases<<endl;
 	}
 
 if(aligncolumns) SCI.transposeme();
