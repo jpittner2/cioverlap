@@ -246,20 +246,25 @@ Sloewdin.gemm(0.,braL,'t',ketL,'n',1.);
 cout <<"test Sloewdin\n"<<Sloewdin;
 
 NRVec<int> counts(motot);
+NRVec<int> mophase(motot);
 counts=0;
+mophase=0;
 for(int i=0; i<motot; ++i)
 	{
 	int jmaxforbid = -1;
 	findmax:
 	int jmax= -1;
+	int pmax= 1;
 	REAL smax= -1.;
 	for(int j=0; j<motot; ++j)
 		if(abs(Sloewdin(i,j)) > smax && j != jmaxforbid)
 			{
 			jmax=j;
 			smax=abs(Sloewdin(i,j));
+			pmax = Sloewdin(i,j)>0. ?1 : -1;
 			}
 	bra2ket[i]=jmax;
+	mophase[i] = pmax;
 	if(counts[jmax]) //this already had a big overlap
 		{
 		//find second biggest one
@@ -269,9 +274,12 @@ for(int i=0; i<motot; ++i)
 	else counts[jmax]++;
 	}
 
-cout <<"test bra2ket, counts \n"<<bra2ket<<counts;
+cout <<"test bra2ket, counts, mophase\n"<<bra2ket<<counts<<mophase;
 for(int i=0; i<motot; ++i) if(counts[i]!=1) laerror("cannot determine MO permutation, sparse Sslater approximation fails!");
 }
+
+cout <<"Smo (permuted) diagonal elements\n";
+for(int i=0; i<motot; ++i) cout << i<<" : "<<Smo[i][bra2ket[i]]<<endl;
 
 bool needpermute=false;
 for(int i=ncore; i<motot-ndiscarded; ++i) if(bra2ket[i]!=i) 
@@ -430,11 +438,20 @@ slaters.resize(0,0);// free memory
 
 #ifdef debug
 NRMat<REAL>Ssltest(Ssl);
-for(lexindex i=0; i<sl; ++i) for(lexindex j=0; j<sl; ++j)
+/*
+for(lexindex i=0; i<sl; ++i) 
+    {
+	cout <<"for "<<i<<endl;
+	for(lexindex j=0; j<sl; ++j)
 	{
 	if(abs(Ssltest(i,j))>.01) cout <<"Ssl "<<i<<" "<<j<<" = "<<Ssltest(i,j)<<endl;
 	//cout <<"Ssl asymetry "<<i<<" "<<j<<" "<<Ssltest(i,j)-Ssltest(j,i) <<" from "<<Ssltest(i,j)<<endl;
 	}
+	cout <<endl;
+    }
+*/
+cout <<"Ssl diagonal elements\n";
+for(lexindex i=0; i<sl; ++i) cout <<"det "<<i<<": "<<Ssltest(i,i)<<endl;
 #endif
 
 cout <<"Number of computed overlap determinants = "<<computedcount<<endl;
@@ -568,7 +585,25 @@ close(f);
 #ifdef debug
 cout <<"test eivectors1 (bras) "<<bras<<endl;
 cout <<"test eivectors2 (kets) "<<kets<<endl;
+#else
+cout <<"Dominant contributions to bras\n";
+for(int k=0; k<bras.ncols(); ++k)
+	{
+	cout <<"bra state "<<k<<":\n";
+	for(lexindex l=0; l<bras.nrows(); ++l)
+		if(abs(bras(l,k))>0.1) cout <<"det "<<l<<" "<<bras(l,k)<<endl;
+	}
+cout <<"Dominant contributions to kets\n";
+for(int k=0; k<kets.ncols(); ++k)
+        {
+        cout <<"ket state "<<k<<":\n";
+        for(lexindex l=0; l<kets.nrows(); ++l)
+                if(abs(kets(l,k))>0.1) cout <<"det "<<l<<" "<<kets(l,k)<<endl;
+        }
 #endif
+
+cout <<"Coefficient-overlap bra-ket:\n";
+cout << bras.transpose() * kets;
 
 NRMat<REAL> Sraw;
 cin >>Sraw;
@@ -667,19 +702,20 @@ if(aligncolumns) SCI.transposeme();
 if(alignrows||aligncolumns)
 	{
 	NRVec<REAL> phases;
-/*WRONG - "overcorrecting"
-	//apply old phases if available to columns
-	int f=open("phases.old",O_RDONLY); 
-	if(f>=0)
-		{
-		phases.get(f,true,false);
-		close(f);
-		if(phases.size() != SCI.ncols()) laerror("size mismatch in phases.old");
-		for(int j=0; j<SCI.ncols(); ++j) for(int i=0; i<SCI.nrows(); ++i) SCI(i,j) *= phases[j];
-		}
-*/
-
 	phases.resize(SCI.nrows());
+
+//apply old phases if available 
+int f=open("phases.old",O_RDONLY); 
+if(f>=0)
+	{
+	phases.get(f,true,false);
+	close(f);
+	cout <<"Old phases:\n"<<phases<<endl;
+	if(phases.size() != SCI.ncols() || phases.size() != SCI.nrows()) laerror("size mismatch in phases.old");
+	for(int j=0; j<SCI.ncols(); ++j) for(int i=0; i<SCI.nrows(); ++i) SCI(i,j) *= phases[j];
+	}
+
+cout <<"CI overlap patched by old phases\n"<< (aligncolumns? SCI.transpose():SCI);
 
 	for(int i=0; i<SCI.nrows(); ++i)
 		{
