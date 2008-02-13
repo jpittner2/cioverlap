@@ -642,9 +642,11 @@ cout.setf(ios::fixed);
     cout.precision(12);
 
 bool alignrows=0;
+bool useoldphase=0;
 if(argc>1  && !strcmp(argv[1],"-a"))
         {
 	alignrows=1;
+	useoldphase=1;
 	--argc; ++argv;
 	}
 
@@ -652,8 +654,16 @@ bool aligncolumns=0;
 if(argc>1  && !strcmp(argv[1],"-b"))
         {
         aligncolumns=1;
+	useoldphase=1;
         --argc; ++argv;
         }
+
+if(argc>1  && !strcmp(argv[1],"-o"))
+        {
+        useoldphase=0;
+        --argc; ++argv;
+        }
+
 
 
 REAL screeningthr=0.; 
@@ -705,6 +715,8 @@ if(alignrows||aligncolumns)
 	phases.resize(SCI.nrows());
 
 //apply old phases if available 
+if(useoldphase)
+{
 int f=open("phases.old",O_RDONLY); 
 if(f>=0)
 	{
@@ -716,6 +728,7 @@ if(f>=0)
 	}
 
 cout <<"CI overlap patched by old phases\n"<< (aligncolumns? SCI.transpose():SCI);
+}
 
 	for(int i=0; i<SCI.nrows(); ++i)
 		{
