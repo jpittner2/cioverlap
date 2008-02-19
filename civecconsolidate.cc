@@ -46,7 +46,7 @@ cout.setf(ios::fixed);
 
 //sorts -u the ci vector in slater basis with repeatedly generated slater determinants (from mycipc.x)
 //assumes that the same slaters are generated in the same orbital order (no canonicalization done here)
-if(argc<5)  laerror("civecconsolidate civecin slaterfilein civecout slaterfileout < nelec orbnumshift");
+if(argc<6)  laerror("civecconsolidate civecin slaterfilein civecout slaterfileout consolidatelistfile < nelec orbnumshift");
 
 int nelec,orbnumshift=0;
 
@@ -60,6 +60,37 @@ close(f);
 int ncivec=civec.nrows();
 lexindex cisize=civec.ncols();
 
+int ff=open(argv[5],O_RDONLY); //try to open consolidatelistfile
+if(ff>=0) //it exists from previous calculation - just process the ci vector
+	{
+	lexindex newcisize;
+	int maxlist;
+	if(sizeof(newcisize)!=read(ff,&newcisize,sizeof(newcisize))) laerror("cannot read newcisize");
+	if(sizeof(maxlist)!=read(ff,&maxlist,sizeof(maxlist))) laerror("cannot read maxlist");
+
+	f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY,0777);
+	if(write(f,&ncivec,sizeof(int))!=sizeof(int)) laerror("cannot write");
+	if(write(f,&newcisize,sizeof(int))!=sizeof(int)) laerror("cannot write");
+	for(int i=0; i<ncivec; ++i) 
+		for(int j=0; j<newcisize; ++j)
+			{
+			lexindex ii[maxlist];
+			REAL sum=0.;
+			lexindex nlist;
+			if(sizeof(nlist)!=read(ff,&nlist,sizeof(nlist))) laerror("cannot read nlist");
+			if(nlist*sizeof(lexindex)!=read(ff,ii,nlist*sizeof(lexindex))) laerror("cannot read list");
+			for(int k=0; k<nlist; ++k) sum += civec(i,k);
+			if(write(f,&sum,sizeof(REAL))!=sizeof(REAL)) laerror("cannot write");
+			}
+	close(f);
+	}
+
+else //consolidatelistfile has to be created
+
+{
+ff=open(argv[5],O_CREAT|O_TRUNC|O_WRONLY,0777);
+if(ff<0) {perror("consolidatelistfile cannot open"); laerror("io error");}
+
 //read slaterfile
 slaterbasis sl1f(cisize,nelec);
 f=open(argv[2],O_RDONLY); if(f<0) perror("cannot open file");
@@ -68,6 +99,7 @@ close(f);
 
 
 //reorder slater basis and ci vectors to common order
+//this is not necessary
 //canonicalize(sl1f,civec);
 
 NRVec<SPMatindex> slperm1(cisize);
@@ -80,19 +112,36 @@ genqsort(0,(int)cisize-1,slsort_slbascmp,slsort_slbasswap);
 //apply permutation and merge remeated entries
 slaterbasis slnew(cisize,nelec);
 NRMat<REAL> civecnew(0.,ncivec,cisize);
+int maxlist=1;
+lexindex nlist=1;
+int alloclist=64;
+lexindex *list= new lexindex[alloclist];
 int newcisize=0;
 memcpy(slnew[newcisize],sl1f[slperm1[0]],nelec*sizeof(spinorbindex));
 for(int j=0; j<ncivec; ++j) civecnew(j,0)=civec(j,slperm1[0]);
+list[0] = slperm1[0];
 lexindex i=1;
 while(i<cisize)
 	{
 	while(i<cisize && !memcmp(slnew[newcisize],sl1f[slperm1[i]],nelec*sizeof(spinorbindex)))
 		{
+		list[nlist++] = slperm1[i];
+		if(nlist>=alloclist)
+			{
+			alloclist*=2;
+			lexindex *list2 =  new lexindex[alloclist];
+			memcpy(list2,list,alloclist/2*sizeof(lexindex));
+			delete[] list;
+			list=list2;
+			}
 		for(int j=0; j<ncivec; ++j) civecnew(j,newcisize)+=civec(j,slperm1[i]);
 		++i;
 		}
 	if(i<cisize)
 		{
+		if(write(ff,&nlist,sizeof(nlist))!=sizeof(nlist)) laerror("cannot write");
+		if(write(ff,list,nlist*sizeof(lexindex))!=nlist*sizeof(lexindex)) laerror("cannot write");
+		if(nlist>maxlist) maxlist=nlist;
 		++newcisize;
 		memcpy(slnew[newcisize],sl1f[slperm1[i]],nelec*sizeof(spinorbindex));
 		for(int j=0; j<ncivec; ++j) civecnew(j,newcisize)=civec(j,slperm1[i]);
@@ -100,6 +149,9 @@ while(i<cisize)
 		}
 	}
 ++newcisize;
+if(nlist>maxlist) maxlist=nlist;
+if(write(ff,&nlist,sizeof(nlist))!=sizeof(nlist)) laerror("cannot write");
+if(write(ff,list,nlist*sizeof(lexindex))!=nlist*sizeof(lexindex)) laerror("cannot write");
 	
 
 //write result
@@ -127,6 +179,12 @@ for(int j=0; j<newcisize; ++j)
 	}
 close(f);
 
+//rewind consolidatelistfile and write newcisize and maxlist
+lseek64(ff,0L,SEEK_SET);
+if(write(ff,&newcisize,sizeof(newcisize))!=sizeof(newcisize)) laerror("cannot write");
+if(write(ff,&maxlist,sizeof(maxlist))!=sizeof(maxlist)) laerror("cannot write");
+close(ff);
+}
 
 
 }
