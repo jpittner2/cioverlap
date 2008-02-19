@@ -67,11 +67,14 @@ if(ff>=0) //it exists from previous calculation - just process the ci vector
 	int maxlist;
 	if(sizeof(newcisize)!=read(ff,&newcisize,sizeof(newcisize))) laerror("cannot read newcisize");
 	if(sizeof(maxlist)!=read(ff,&maxlist,sizeof(maxlist))) laerror("cannot read maxlist");
+	off64_t begin = lseek64(ff,0L,SEEK_CUR);
 
 	f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY,0777);
 	if(write(f,&ncivec,sizeof(int))!=sizeof(int)) laerror("cannot write");
 	if(write(f,&newcisize,sizeof(int))!=sizeof(int)) laerror("cannot write");
 	for(int i=0; i<ncivec; ++i) 
+		{
+		lseek64(ff,begin,SEEK_SET);
 		for(int j=0; j<newcisize; ++j)
 			{
 			lexindex ii[maxlist];
@@ -79,9 +82,10 @@ if(ff>=0) //it exists from previous calculation - just process the ci vector
 			lexindex nlist;
 			if(sizeof(nlist)!=read(ff,&nlist,sizeof(nlist))) laerror("cannot read nlist");
 			if(nlist*sizeof(lexindex)!=read(ff,ii,nlist*sizeof(lexindex))) laerror("cannot read list");
-			for(int k=0; k<nlist; ++k) sum += civec(i,k);
+			for(int k=0; k<nlist; ++k) sum += civec(i,ii[k]);
 			if(write(f,&sum,sizeof(REAL))!=sizeof(REAL)) laerror("cannot write");
 			}
+		}
 	close(f);
 	}
 
@@ -90,6 +94,10 @@ else //consolidatelistfile has to be created
 {
 ff=open(argv[5],O_CREAT|O_TRUNC|O_WRONLY,0777);
 if(ff<0) {perror("consolidatelistfile cannot open"); laerror("io error");}
+lexindex dummy=0;
+//placeholder for data written later
+write(ff,&dummy,sizeof(dummy));
+write(ff,&dummy,sizeof(dummy));
 
 //read slaterfile
 slaterbasis sl1f(cisize,nelec);
@@ -142,6 +150,8 @@ while(i<cisize)
 		if(write(ff,&nlist,sizeof(nlist))!=sizeof(nlist)) laerror("cannot write");
 		if(write(ff,list,nlist*sizeof(lexindex))!=nlist*sizeof(lexindex)) laerror("cannot write");
 		if(nlist>maxlist) maxlist=nlist;
+		nlist=1;
+		list[0]=slperm1[i];
 		++newcisize;
 		memcpy(slnew[newcisize],sl1f[slperm1[i]],nelec*sizeof(spinorbindex));
 		for(int j=0; j<ncivec; ++j) civecnew(j,newcisize)=civec(j,slperm1[i]);
