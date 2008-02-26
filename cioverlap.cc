@@ -725,9 +725,9 @@ if(f>=0)
 	cout <<"Old phases:\n"<<phases<<endl;
 	if(phases.size() != SCI.ncols() || phases.size() != SCI.nrows()) laerror("size mismatch in phases.old");
 	for(int j=0; j<SCI.ncols(); ++j) for(int i=0; i<SCI.nrows(); ++i) SCI(i,j) *= phases[j];
+	cout <<"CI overlap patched by old phases\n"<< (aligncolumns? SCI.transpose():SCI);
 	}
 
-cout <<"CI overlap patched by old phases\n"<< (aligncolumns? SCI.transpose():SCI);
 }
 
 	for(int i=0; i<SCI.nrows(); ++i)

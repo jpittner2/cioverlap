@@ -63,6 +63,7 @@ lexindex cisize=civec.ncols();
 int ff=open(argv[5],O_RDONLY); //try to open consolidatelistfile
 if(ff>=0) //it exists from previous calculation - just process the ci vector
 	{
+	cout <<"using an existing consolidatelistfile\n";
 	lexindex newcisize;
 	int maxlist;
 	if(sizeof(newcisize)!=read(ff,&newcisize,sizeof(newcisize))) laerror("cannot read newcisize");
@@ -92,6 +93,7 @@ if(ff>=0) //it exists from previous calculation - just process the ci vector
 else //consolidatelistfile has to be created
 
 {
+cout <<"creating a new consolidatelistfile\n";
 ff=open(argv[5],O_CREAT|O_TRUNC|O_WRONLY,0777);
 if(ff<0) {perror("consolidatelistfile cannot open"); laerror("io error");}
 lexindex dummy=0;
