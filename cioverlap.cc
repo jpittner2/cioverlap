@@ -252,6 +252,7 @@ cout <<"test Smo\n"<<Smo;
 //find out largest overlap mapping between bra and ket MOs for later need
 //this should preferably be based not on Smo but on overlap of Loewdin-normalized LCAO at the two geometries
 //thus it will yield identity for rotated-translated molecule
+bool needpermute=false;
 NRVec<int> bra2ket(motot);
 {
 NRMat<REAL> Sao11=realsqrt(Sraw.submatrix(0,ao-1,0,ao-1));
@@ -282,7 +283,7 @@ for(int i=0; i<motot; ++i)
 			}
 	bra2ket[i]=jmax;
 	mophase[i] = pmax;
-	if(counts[jmax]) //this already had a big overlap
+	if(counts[jmax] && jmaxforbid== -1) //this already had a big overlap and we were not in the second search already
 		{
 		//find second biggest one
 		jmaxforbid=jmax;
@@ -292,18 +293,24 @@ for(int i=0; i<motot; ++i)
 	}
 
 cout <<"test bra2ket, counts, mophase\n"<<bra2ket<<counts<<mophase;
-for(int i=0; i<motot; ++i) if(counts[i]!=1) laerror("cannot determine MO permutation, sparse Sslater approximation fails!");
+for(int i=0; i<motot; ++i) if(counts[i]!=1) 
+	{
+	cout << "cannot determine MO permutation, orbital rotations do not represent simple orbital swaps\n";
+	for(int j=0; j<motot; ++j) bra2ket[j]=j;
+	goto skippermute;
+	}
 }
 
 cout <<"Smo (permuted) diagonal elements\n";
 for(int i=0; i<motot; ++i) cout << i<<" : "<<Smo[i][bra2ket[i]]<<endl;
 
-bool needpermute=false;
 for(int i=ncore; i<motot-ndiscarded; ++i) if(bra2ket[i]!=i) 
 	{
 	needpermute=true;
 	if(bra2ket[i]<ncore||bra2ket[i]>=motot-ndiscarded) laerror("MO swap outside of active space occured");
 	}
+
+skippermute:
 
 //adjust the bra2ket permutation to the CI-active orbitals
 NRVec<int> bra2ketperm(mo+1); //index from 1 over active
@@ -318,8 +325,8 @@ NRVec<int> bra2ketperm(mo+1); //index from 1 over active
 cout <<"bra2ketperm "<<bra2ketperm<<endl;
 cout <<"needpermute "<<needpermute<<endl;
 
-needpermute=false;
 cout <<"application of the permutation has been switched off, since typically the determinants from permuted orbitals are outside of the CI space anyway\n";
+needpermute=false;
 
 //read the slater basis into memory
 slaterbasis slaters(sl,nelec);
