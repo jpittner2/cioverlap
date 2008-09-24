@@ -44,6 +44,8 @@
 #include "nonclass.h"
 #include "qsort.h"
 
+#undef DEBUG
+
 template<class MAT>
 struct twooverlaps
 	{
@@ -62,6 +64,10 @@ for(int j=0; j<nelec; ++j) if(rows[j]<0) ++nbeta; else ++nalpha;
 
 r.alpha.resize(ncore+nalpha,ncore+nalpha);
 r.beta.resize(ncore+nbeta,ncore+nbeta);
+r.alpha.clear();
+r.beta.clear();
+
+cout <<"TESTyyy ncore "<<ncore<<endl;
 
 //core-core block
 for(int i=0; i<ncore; ++i)
@@ -80,6 +86,7 @@ for(int i=0; i<ncore; ++i)
 	int jbr=0;
         for(int j=0; j<nelec; ++j)
 		{
+		cout <<"here1\n";
 		if(inversedorbitals)
                         {
                         if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,nactive-abs(cols[j])+ncore);
@@ -103,36 +110,37 @@ for(int i=0; i<ncore; ++i)
 
 //active-active block
 if(inversedorbitals)
+{
+int ia=0; int ib=0;
 for(int i=0; i<nelec; ++i)
         {
-        int ia=0;
-        int ib=0;
+        int ja=0; int jb=0;
         for(int j=0; j<nelec; ++j)
                 {
-                int ja=0;
-                int jb=0;
+		cout <<"here2\n";
                 if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(nactive-abs(rows[i])+ncore,nactive-abs(cols[j])+ncore);
                 if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(nactive-abs(rows[i])+ncore,nactive-abs(cols[j])+ncore);
                 if(cols[j]<0) ++jb; else ++ja;
                 }
         if(rows[i]<0) ++ib; else ++ia;
         }
-
+}
 else
+{
+int ia=0; int ib=0;
 for(int i=0; i<nelec; ++i)
 	{
-	int ia=0;
-	int ib=0;
+	int ja=0; int jb=0;
         for(int j=0; j<nelec; ++j)
 		{
-		int ja=0;
-		int jb=0;
+		
 		if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
 		if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
 		if(cols[j]<0) ++jb; else ++ja;
 		}
 	if(rows[i]<0) ++ib; else ++ia;
 	}
+}
 
 return r;
 }
@@ -251,7 +259,7 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 //@@@@ test size of core and "effectively core"-active overlaps
 //@@@@ factorize or implement precomputation of part of a gauss elimination
 twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
-
+cout <<"TESTxxx\n"<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 #ifdef DEBUG
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
