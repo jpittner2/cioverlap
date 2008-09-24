@@ -15,6 +15,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+
 #include <iostream>
 #include <sys/types.h>
 #include <unistd.h>
@@ -43,6 +44,99 @@
 #include "nonclass.h"
 #include "qsort.h"
 
+template<class MAT>
+struct twooverlaps
+	{
+	NRMat<typename LA_traits<MAT>::elementtype> alpha;
+	NRMat<typename LA_traits<MAT>::elementtype> beta;
+	};
+
+template<class MAT, class INDEX>
+const twooverlaps<MAT>  slatersubmatrices(const MAT a, const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
+{
+twooverlaps<MAT> r;
+
+int nalpha=0;
+int nbeta=0;
+for(int j=0; j<nelec; ++j) if(rows[j]<0) ++nbeta; else ++nalpha;
+
+r.alpha.resize(ncore+nalpha,ncore+nalpha);
+r.beta.resize(ncore+nbeta,ncore+nbeta);
+
+//core-core block
+for(int i=0; i<ncore; ++i)
+        for(int j=0; j<ncore; ++j)
+                {
+                r.alpha(i,j) = a(i,j);
+                r.beta(i,j) = a(i,j);
+                }
+
+//core-active and active-core
+for(int i=0; i<ncore; ++i)
+	{
+	int jac=0;
+	int jbc=0;
+	int jar=0;
+	int jbr=0;
+        for(int j=0; j<nelec; ++j)
+		{
+		if(inversedorbitals)
+                        {
+                        if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,nactive-abs(cols[j])+ncore);
+                        else          r.alpha(i,ncore+ jac++) = a(i,nactive-abs(cols[j])+ncore);
+
+                        if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(nactive-abs(rows[j])+ncore,i);
+                        else          r.alpha(ncore+ jar++,i) = a(nactive-abs(rows[j])+ncore,i);
+                        }
+                else
+                        {
+			if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,abs(cols[j])+ncore-1); 
+			else	      r.alpha(i,ncore+ jac++) = a(i,abs(cols[j])+ncore-1); 
+
+			if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(abs(rows[j])+ncore-1,i);
+			else	      r.alpha(ncore+ jar++,i) = a(abs(rows[j])+ncore-1,i);
+                        }
+		
+		}
+	}
+
+
+//active-active block
+if(inversedorbitals)
+for(int i=0; i<nelec; ++i)
+        {
+        int ia=0;
+        int ib=0;
+        for(int j=0; j<nelec; ++j)
+                {
+                int ja=0;
+                int jb=0;
+                if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(nactive-abs(rows[i])+ncore,nactive-abs(cols[j])+ncore);
+                if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(nactive-abs(rows[i])+ncore,nactive-abs(cols[j])+ncore);
+                if(cols[j]<0) ++jb; else ++ja;
+                }
+        if(rows[i]<0) ++ib; else ++ia;
+        }
+
+else
+for(int i=0; i<nelec; ++i)
+	{
+	int ia=0;
+	int ib=0;
+        for(int j=0; j<nelec; ++j)
+		{
+		int ja=0;
+		int jb=0;
+		if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
+		if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
+		if(cols[j]<0) ++jb; else ++ja;
+		}
+	if(rows[i]<0) ++ib; else ++ia;
+	}
+
+return r;
+}
+	
 
 
 template<class MAT, class INDEX>
@@ -112,14 +206,14 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 					{
 					permuted.sort();
 					k=permuted.find(slaters,slaterorder); 
-#ifdef debug
+#ifdef DEBUG
 					cout << "original determinant "<<slaters.row(j)<<endl;
 					cout << "permuted determinant "<<j<<" "<<k<<" : "<<permuted<<endl;
 					cout <<" ci size = "<<slaters.nrows()<<endl;
 #endif
 					if(k == (lexindex)-1) 
 						{
-#ifdef debug
+#ifdef DEBUG
 						cout <<"WARNING: permuted slater determinant outside CI, computed overlap will be inaccurate\n";
 #endif
 						++ (*skipcount);
@@ -154,15 +248,22 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 
 {
 //@@@@ more efficient - split alpha and beta parts!!!
+//@@@@ test size of core and "effectively core"-active overlaps
+//@@@@ factorize or implement precomputation of part of a gauss elimination
+twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
+
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
-#ifdef debug
+#ifdef DEBUG
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
 cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
-//cout <<"submatrix = \n"<<overlaps;
+cout <<"submatrix = \n"<<overlaps;
 #endif
+REAL da=determinant_destroy(overlaps2.alpha);
+REAL db=determinant_destroy(overlaps2.beta);
 REAL d=determinant_destroy(overlaps);
-#ifdef debug
+cout <<"TEST da, db, da*db, d, error "<<da<<" "<<db<<" "<<da*db<<" "<<d<<" "<<da*db-d<<endl;
+#ifdef DEBUG
 cout <<"result = "<<d<<endl;
 #endif
 ++ *computedcount;
@@ -359,7 +460,7 @@ if(reorderslbasis && !permuteslvectors) //was not reordered previously
 	}
 lseek(slaterfile,0,SEEK_SET);
 slaters.get(slaterfile,false);
-#ifdef debug
+#ifdef DEBUG
 cout <<"slater basis "<<slaters<<endl;
 #endif
 
@@ -460,7 +561,7 @@ for(lexindex i=0; i<sl; ++i)
 cout<< "overlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
 slaters.resize(0,0);// free memory
 
-#ifdef debug
+#ifdef DEBUG
 NRMat<REAL>Ssltest(Ssl);
 /*
 for(lexindex i=0; i<sl; ++i) 
@@ -606,7 +707,7 @@ f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open eivectors2");laerror
 kets.get(f,true,true);
 close(f);
 
-#ifdef debug
+#ifdef DEBUG
 cout <<"test eivectors1 (bras) "<<bras<<endl;
 cout <<"test eivectors2 (kets) "<<kets<<endl;
 #else
