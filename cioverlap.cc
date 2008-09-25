@@ -51,12 +51,15 @@ struct twooverlaps
 	{
 	NRMat<typename LA_traits<MAT>::elementtype> alpha;
 	NRMat<typename LA_traits<MAT>::elementtype> beta;
+	int rowparity; //parity of permutation to get rows in alpha,beta order
+	int colparity; //parity of permutation to get columns in alpha,beta order
 	};
 
 template<class MAT, class INDEX>
 const twooverlaps<MAT>  slatersubmatrices(const MAT a, const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
 {
 twooverlaps<MAT> r;
+
 
 int nalpha=0;
 int nbeta=0;
@@ -67,7 +70,17 @@ r.beta.resize(ncore+nbeta,ncore+nbeta);
 r.alpha.clear();
 r.beta.clear();
 
-cout <<"TESTyyy ncore "<<ncore<<endl;
+//count the number of betas all alphas must transpose with when moved to the left in conservative order
+r.rowparity=ncore*(ncore-1)/2; 
+r.colparity=ncore*(ncore-1)/2;
+int rowbeta=ncore;
+int colbeta=ncore; 
+for(int j=0; j<nelec; ++j) 
+	{
+	if(rows[j]<0) ++rowbeta; else r.rowparity += rowbeta;
+	if(cols[j]<0) ++colbeta; else r.colparity += colbeta;
+	}
+
 
 //core-core block
 for(int i=0; i<ncore; ++i)
@@ -255,12 +268,11 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 
 
 {
-//@@@@ more efficient - split alpha and beta parts!!!
 //@@@@ test size of core and "effectively core"-active overlaps
 //@@@@ factorize or implement precomputation of part of a gauss elimination
 twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
-cout <<"TESTxxx\n"<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
+cout <<"TESTxxx\n"<<overlaps<<endl<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
 #ifdef DEBUG
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
@@ -269,8 +281,9 @@ cout <<"submatrix = \n"<<overlaps;
 #endif
 REAL da=determinant_destroy(overlaps2.alpha);
 REAL db=determinant_destroy(overlaps2.beta);
+REAL dd=da*db; if((overlaps2.rowparity+overlaps2.colparity)&1) dd= -dd;
 REAL d=determinant_destroy(overlaps);
-cout <<"TEST da, db, da*db, d, error "<<da<<" "<<db<<" "<<da*db<<" "<<d<<" "<<da*db-d<<endl;
+cout <<"TEST da, db, parity*da*db, d, error "<<da<<" "<<db<<" "<<dd<<" "<<d<<" "<<dd-d<<endl;
 #ifdef DEBUG
 cout <<"result = "<<d<<endl;
 #endif
