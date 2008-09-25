@@ -159,7 +159,7 @@ return r;
 }
 	
 
-
+#ifdef oldversion
 template<class MAT, class INDEX>
 const NRMat<typename LA_traits<MAT>::elementtype> slatersubmatrix(const MAT a, const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
 {
@@ -201,6 +201,7 @@ for(int i=0; i<nelec; ++i)
                 r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
 return r;
 }
+#endif
 
 
 
@@ -271,24 +272,24 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 //@@@@ test size of core and "effectively core"-active overlaps
 //@@@@ factorize or implement precomputation of part of a gauss elimination
 twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
+#ifdef oldversion
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
-cout <<"TESTxxx\n"<<overlaps<<endl<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
+REAL d=determinant_destroy(overlaps);
+#endif
 #ifdef DEBUG
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
 cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
-cout <<"submatrix = \n"<<overlaps;
+cout <<"TESTxxx\n"<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
 #endif
 REAL da=determinant_destroy(overlaps2.alpha);
 REAL db=determinant_destroy(overlaps2.beta);
 REAL dd=da*db; if((overlaps2.rowparity+overlaps2.colparity)&1) dd= -dd;
-REAL d=determinant_destroy(overlaps);
-cout <<"TEST da, db, parity*da*db, d, error "<<da<<" "<<db<<" "<<dd<<" "<<d<<" "<<dd-d<<endl;
 #ifdef DEBUG
-cout <<"result = "<<d<<endl;
+cout <<"result = "<<dd<<endl;
 #endif
 ++ *computedcount;
-Ssl.add(itrue,ktrue,d);
+Ssl.add(itrue,ktrue,dd);
 }
 }
 
