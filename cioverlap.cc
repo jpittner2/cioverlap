@@ -210,6 +210,7 @@ struct part_eliminated
 	{
 	NRMat<REAL> submat;
 	NRSMat<REAL> coeffs;
+	REAL det;
 	};
 
 static part_eliminated *precompa=NULL, *precompb=NULL;
@@ -218,11 +219,12 @@ void prepare_elimination(part_eliminated **precomp, const  NRMat<REAL> &a, int i
 {
  *precomp  = new part_eliminated;
 (*precomp)->submat = a.submatrix(0,inactive-1,0,inactive-1);
-(*precomp)->coeffs.resize(inactive);
+(*precomp)->coeffs.resize(inactive); 
+(*precomp)->coeffs.clear();
 
-cout <<"TEST 0\n"<<(*precomp)->submat;
+cout <<"Constant part of overlap matrices\n"<<(*precomp)->submat;
 
-//no pivoting necessary, assumed inactive orbitals do not change character
+//no pivoting necessary, assumed inactive orbitals do not change character and diagonal elements are about 0.99
 for(int i=0; i<inactive-1; ++i)
 	{
 	REAL p=(*precomp)->submat(i,i);
@@ -233,14 +235,51 @@ for(int i=0; i<inactive-1; ++i)
 		xaxpy(inactive,q,(*precomp)->submat[i],1,(*precomp)->submat[j],1);
 		}
 	}
-cout <<"TEST 1\n"<<(*precomp)->submat;
-cout <<"TEST 2\n"<<(*precomp)->coeffs;
+REAL d=1.;
+for(int i=0; i<inactive; ++i) d *= (*precomp)->submat(i,i);
+(*precomp)->det=d;
+
+cout <<"Pre-eliminated ovelap submatrix\n"<<(*precomp)->submat;
+cout <<"Elimination coefficients\n"<<(*precomp)->coeffs;
 }
 
 
 REAL finish_elimination(const part_eliminated *precomp,  NRMat<REAL> &a, int inactive)
 {
-//pivoting should be done 
+//store in the matrix the precomputed part
+a.storesubmatrix(0,0,precomp->submat);
+
+//perform the precomputed linear combinations on the right columns
+for(int i=0; i<inactive-1; ++i)
+        for(int j=i+1; j<inactive; ++j)
+                xaxpy(a.ncols()-inactive,precomp->coeffs(i,j),a[i]+inactive,1,a[j]+inactive,1);
+
+
+//finish elimination
+//should a pivoting be done for accuracy (in principle an orbital swap could lead to division by a near-zero) ?
+for(int i=0; i<a.nrows()-1; ++i)
+	{
+	REAL p=a(i,i);
+	int jlow= i+1;
+	if(inactive > jlow) jlow= inactive;
+        for(int j=jlow; j<a.nrows(); ++j)
+		{
+		REAL q= -a(j,i)/p;
+                xaxpy(a.ncols(),q,a[i],1,a[j],1);
+		}
+	}
+
+#ifdef DEBUG
+cout << "eliminated matrix\n"<<a;
+#endif
+
+//compute determinant
+REAL d=precomp->det;
+for(int i=inactive; i<a.nrows(); ++i) d *= a(i,i);
+#ifdef DEBUG
+cout "determinant = "<<d<<endl;
+#endif
+return d;
 }
 
 
@@ -316,6 +355,7 @@ twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],sla
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 REAL d=determinant_destroy(overlaps);
 #endif
+
 #ifdef DEBUG
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
@@ -883,7 +923,7 @@ if(argc>2 && !strcmp(argv[1],"-e"))
         }
 
 int inactive=0;
-if(argc>2 && !strcmp(argv[1],"-e"))
+if(argc>2 && !strcmp(argv[1],"-i"))
         {
         sscanf(argv[2],"%d",&inactive);
         argc -=2; argv+=2;
