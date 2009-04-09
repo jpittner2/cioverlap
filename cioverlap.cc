@@ -15,6 +15,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#undef oldversion
 
 #include <iostream>
 #include <sys/types.h>
@@ -46,7 +47,8 @@
 
 #undef DEBUG
 
-static int abs(int i) {return i>=0?i:-i;}
+#include <cstdlib>
+#include <cmath>
 
 template<class MAT>
 struct twooverlaps
@@ -348,13 +350,12 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 
 
 {
-//@@@@ test size of core and "effectively core"-active overlaps
-//@@@@ factorize or implement precomputation of part of a gauss elimination
-twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
+
 #ifdef oldversion
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
-REAL d=determinant_destroy(overlaps);
-#endif
+REAL dd=determinant_destroy(overlaps);
+#else
+twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 
 #ifdef DEBUG
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
@@ -380,6 +381,7 @@ REAL dd=da*db; if((overlaps2.rowparity+overlaps2.colparity)&1) dd= -dd;
 #ifdef DEBUG
 cout <<"result = "<<dd<<endl;
 #endif
+#endif //oldversion
 ++ *computedcount;
 Ssl.add(itrue,ktrue,dd);
 }
