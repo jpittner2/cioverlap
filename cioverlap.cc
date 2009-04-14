@@ -290,8 +290,13 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 	bool needpermute,int nelec,const slaterbasis &slaters, const NRVec<int> &bra2ketperm,
 	bool permuteslvectors, const NRVec<SPMatindex> &slperm,REAL screeningthr, 
 	const NRMat<REAL> &brasl,const NRMat<REAL> &ketsl,const NRMat<REAL> &Smo,int ncore,int mo,
-	bool inversedorbitals,unsigned long *computedcount,SparseMat<REAL> &Ssl, int inactive)
+	bool inversedorbitals,unsigned long *computedcount,SparseMat<REAL> &Ssl, int inactive,
+	NRMat<int> *screening_mask)
 {
+if(screening_mask)
+	{
+	if((*screening_mask).nrows() != brasl.ncols() || (*screening_mask).ncols() != ketsl.ncols()) laerror("error in screening_mask dimensions");
+	}
 			lexindex k;
 			if(needpermute) //only general need in principle
 				{
@@ -338,9 +343,12 @@ void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
 				REAL s=0.;
 				for(int a=0; a<brasl.ncols(); ++a) 
 					for(int b=0; b<ketsl.ncols(); ++b) 
+					    {
+					    if(!screening_mask || (*screening_mask)(a,b) )
 						{
 						s += abs(brasl[itrue][a] * ketsl[ktrue][b]);
 						}
+					    }
 				if(s<screeningthr)
 					{
 					++ (*skipcount);
@@ -410,7 +418,8 @@ NRMat<REAL> CIoverlap_slater(
 	const int slaterpermfile=-1, //file handle for permutation of slater overlap matrix (slater CI vectors will remain same, slater basis is permuted)
 	REAL screeningthr=0,
 	int *activerange=NULL,
-	int inactive=0  //for performance improving precompute a constant part of the determinants 
+	int inactive=0, //for performance improving precompute a constant part of the determinants 
+	NRMat<int> *screening_mask = NULL
 	) 
 {
 int motot=mo+ncore+ndiscarded;
@@ -671,8 +680,8 @@ for(lexindex i=0; i<sl; ++i)
 	if(ntot*sizeof(lexindex)!=(lexindex)read(excitlistfile,&excitlist[0],ntot*sizeof(lexindex))) laerror("excitlist read error 3");
 	for(lexindex jj=0; jj<ntot; ++jj)	
 			{
-			perform_overlap(i,excitlist[jj],&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive);
-			if(i!=excitlist[jj]) perform_overlap(excitlist[jj],i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive);
+			perform_overlap(i,excitlist[jj],&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
+			if(i!=excitlist[jj]) perform_overlap(excitlist[jj],i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
 			}
 	}
 cout<< "overlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
@@ -709,7 +718,23 @@ return result;
 }
 
 
-
+NRMat<int> *read_screening_mask(char *screening_mask_file,int nbras, int nkets)
+{
+if(!screening_mask_file) return NULL;
+NRMat<int> *r = new NRMat<int>(0,nbras,nkets);
+FILE *f = fopen(screening_mask_file,"r");
+if(!f) laerror("cannot read screening_mask_file");
+char line[1024];
+fgets(line, 1024,f);
+int x1,x2,x3,x4;
+while(4==fscanf(f,"%d %d %d %d",&x1,&x2,&x3,&x4))
+	{
+	(*r)(x2,x4)=1;
+	(*r)(x4,x2)=1;
+	}
+fclose(f);
+return r;
+}
 
 
 NRMat<REAL> CIoverlap(
@@ -732,7 +757,8 @@ NRMat<REAL> CIoverlap(
 	const int slaterorder=1,
 	REAL screeningthr=0,
 	int *activerange=NULL,
-	int inactive=0
+	int inactive=0,
+	NRMat<int> *screening_mask = NULL
 	) 
 {
 //generate and save, or read from files Slater basis and transformation matrix
@@ -757,10 +783,10 @@ brasl=citrafo*bras;
 ketsl=citrafo*kets;
 citrafo.resize(0,0); //free memory
 
-return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,screeningthr,activerange,inactive);
+return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,screeningthr,activerange,inactive,screening_mask);
 }
 
-NRMat<REAL> docigugaoverlap(REAL screeningthr, int excitrank, int *activerange=NULL,int inactive=0)
+NRMat<REAL> docigugaoverlap(REAL screeningthr, int excitrank, int *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -788,12 +814,14 @@ f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open");laerror("IO error"
 kets.get(f,true,true);
 close(f);
 
+NRMat<int> *screening_mask = read_screening_mask(screening_mask_file,bras.ncols(), kets.ncols());
+
 NRMat<REAL> Sraw;
 cin >>Sraw;
 NRMat<REAL> braLCAO,ketLCAO;
 cin >> braLCAO>>ketLCAO;
 
-NRMat<REAL> SCI = CIoverlap( bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr,activerange,inactive);
+NRMat<REAL> SCI = CIoverlap( bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr,activerange,inactive,screening_mask);
 
 close(slaterfile);
 close(excitlistfile);
@@ -805,7 +833,7 @@ return SCI;
 
 
 
-NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,int *activerange=NULL,int inactive=0)
+NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,int *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 
 int nbas,ncore,ndisc,nactive,nelec;
@@ -845,6 +873,8 @@ for(int k=0; k<kets.ncols(); ++k)
         }
 #endif
 
+NRMat<int> *screening_mask = read_screening_mask(screening_mask_file,bras.ncols(), kets.ncols());
+
 cout <<"Coefficient-overlap bra-ket:\n";
 cout << bras.transpose() * kets;
 
@@ -861,7 +891,7 @@ if(buf.st_size>0) make_excitlist=false;
 }
 
 
-NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,false /*we do not need lexical order now*/,slaterpermfile,screeningthr,activerange,inactive);
+NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,false /*we do not need lexical order now*/,slaterpermfile,screeningthr,activerange,inactive,screening_mask);
 
 close(slaterfile);
 close(slaterpermfile);
@@ -883,6 +913,15 @@ sigtraceback(SIGFPE,1);
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
+
+char *screening_mask_file=NULL;
+if(argc>1  && !strcmp(argv[1],"-s"))
+        {
+	screening_mask_file=strdup(argv[2]);
+	argc -=2; argv+=2;
+        }
+
+
 
 bool alignrows=0;
 bool useoldphase=0;
@@ -942,14 +981,15 @@ if(argc>3 && !strcmp(argv[1],"-A"))
         }
 
 
+cout << "Number of (not frozen) inactive orbitals = "<<inactive<<endl;
 cout << "Excitation rank threshold = "<<excitrank<<endl;
 cout << "Screening threshold = "<<screeningthr<<endl;
-cout << "Number of (not frozen) inactive orbitals = "<<inactive<<endl;
 
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
 NRMat<REAL> SCI;
-if(type) SCI = docigugaoverlap(screeningthr,excitrank,activerange,inactive);
-else SCI = docislateroverlap(screeningthr,excitrank,activerange,inactive);
+
+if(type) SCI = docigugaoverlap(screeningthr,excitrank,activerange,inactive,screening_mask_file);
+else SCI = docislateroverlap(screeningthr,excitrank,activerange,inactive,screening_mask_file);
 
 
 
