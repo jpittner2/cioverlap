@@ -21,6 +21,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #define EPSPRINT .05
 
 #include "la.h"
@@ -89,7 +90,7 @@ int itypea,itypeb,last;
 REAL fcore;
 int res;
 do{
-res=read_sifs_onel(sif,x,itypea,itypeb,last,fcore);
+res=read_sifs_onel(sif,x,itypea,itypeb,last,fcore); 
 //cout <<x;
 cout <<"read number of integral blocks "<<res<<" last "<<last<<" itypea "<<itypea<<" itypeb "<<itypeb<<" fcore "<<fcore<<"\n";
 if(res>0)
