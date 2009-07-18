@@ -165,6 +165,7 @@ int nblocks=0;
 last=0;
 do	
 	{
+	off64_t offset0 = lseek64(s.fd,0L,SEEK_CUR);
 	r=readall(s.fd,&mark1,sizeof(FREC));
 	if(r<0) return -2;
 	if(r==0) return -1;
@@ -174,14 +175,23 @@ do
 	h.r=buf[0];
 	if(first) 
 		{
+		cout <<"starting header "<<h.h.itypea<<" "<<h.h.itypeb<<" size "<<h.h.num << " last "<<h.h.last<<endl;
 		itypea=h.h.itypea;
 		itypeb=h.h.itypeb;
 		first=0;
 		}
 	else
 		{
-		if(itypea!=h.h.itypea) laerror("inconsistent itypea");
-		if(itypeb!=h.h.itypeb) laerror("inconsistent itypeb");
+		cout <<"continuation header "<<h.h.itypea<<" "<<h.h.itypeb<<" size "<<h.h.num << " last "<<h.h.last<<endl;
+		if(itypea!=h.h.itypea) cout <<"Warning: inconsistent itypea (missing last=1 at previous block)\n";
+		if(itypeb!=h.h.itypeb)  cout <<"Warning: inconsistent itypeb (missing last=1 at previous block)\n";
+		if(itypea!=h.h.itypea || itypeb!=h.h.itypeb) 
+			{
+			//integrals actully finished in previous block (dalton bug workaround)
+			if(offset0 != lseek64(s.fd,offset0,SEEK_SET)) laerror("cannot seek in integral file");
+			last = 1;
+			return nblocks;
+			}
 		}
 	//cout <<h.h<<endl;
 	if(sizeof(FREC)!=readall(s.fd,&mark2,sizeof(FREC))) laerror("inconsistent block 2");
