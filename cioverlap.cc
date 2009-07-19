@@ -714,6 +714,17 @@ NRMat<REAL> tmp=Ssl*ketsl;
 Ssl.resize(0,0);//free memory
 NRMat<REAL> result(brasl.ncols(),ketsl.ncols());
 result.gemm(0.,brasl,'t',tmp,'n',1.);
+
+//zero out inaccurate elements according to screening_mask
+if(screening_mask)
+	{
+	int i,j;
+	for(i=0; i<result.nrows(); ++i) for(j=0; j<result.ncols(); ++j)
+		{
+		if((*screening_mask)(i,j) == 0) result(i,j)=0;
+		}
+	}
+
 return result;
 }
 
@@ -729,10 +740,11 @@ fgets(line, 1024,f);
 int x1,x2,x3,x4;
 while(4==fscanf(f,"%d %d %d %d",&x1,&x2,&x3,&x4))
 	{
-	(*r)(x2,x4)=1;
-	(*r)(x4,x2)=1;
+	(*r)(x2-1,x4-1)=1;
+	(*r)(x4-1,x2-1)=1;
 	}
 fclose(f);
+cout <<"Screening mask\n"<< *r<<endl;
 return r;
 }
 
@@ -909,6 +921,7 @@ sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 #endif
 
+clock_t clock0 = clock();
 
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
@@ -1047,6 +1060,8 @@ if(f>=0)
 	}
 
 if(aligncolumns) SCI.transposeme();
+
+cout << "CPU time "<< (clock()-clock0)/CLOCKS_PER_SEC<<endl;
 
 cout << "CI overlap matrix\n";
 cout << SCI;
