@@ -44,6 +44,7 @@
 #include "drt.h"
 
 
+inline short int abs(const short int i) {return i>=0 ? i : -i;}
 
 
 int main(int argc, char **argv)

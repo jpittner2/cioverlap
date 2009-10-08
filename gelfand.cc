@@ -18,6 +18,9 @@
 #include "gelfand.h"
 #include "lbinom.h"
 
+#include <cstdlib>
+#include <cmath>
+
 //implementation of class gelfpat methods
 
 istream& operator>>(istream  &s, gelfpat &g)
