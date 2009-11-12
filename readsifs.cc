@@ -35,6 +35,7 @@
 
 #include "sifs.h"
 
+using namespace LA;
 int main(int argc, char **argv)
 {
 #ifdef USE_TRACEBACK

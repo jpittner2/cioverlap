@@ -22,6 +22,9 @@
 
 #include "fourindex.h"
 
+using namespace std;
+using namespace LA;
+
 //extern ssize_t readall(int fd, void *buf, size_t count);
 #define readall read
 
@@ -241,7 +244,7 @@ public:
 //this is possible, since one instance of this class can have only one active iterator at a time
 	
 //iterator
-        typedef class iterator {
+        class iterator {
         private:
                 fourindex_sifs *base; 
         public:
@@ -260,7 +263,7 @@ public:
 
 
 //piterator ... iterate over all allowed permutations; conveniently expressed via the basic iterator which does the block-buffering
-        typedef class piterator {
+        class piterator {
         private:
                 fourindex_sifs *base;
 		matel4<I,T> my;

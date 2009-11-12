@@ -23,6 +23,8 @@
 #include "matexp.h"
 #include "basic.h"
 
+using namespace std;
+using namespace LA;
 
 struct abcrow;
 

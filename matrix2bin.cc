@@ -33,6 +33,8 @@
 #include "traceback.h"
 #endif
 
+using namespace std;
+using namespace LA;
 
 int main(int argc, char **argv)
 {

@@ -33,6 +33,7 @@
 #endif
 
 #include "sifs.h"
+using namespace LA;
 
 #if 0
 ssize_t readall(int fd, void *buf, size_t count)
@@ -52,7 +53,7 @@ return len;
 }
 #endif
 
-sifs::sifs(int f)
+sifs::sifs(INT f)
 {
 fd=f;
 lseek64(f,0L,SEEK_SET);

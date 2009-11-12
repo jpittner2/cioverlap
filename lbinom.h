@@ -19,6 +19,8 @@
 #define _lbinom_h
 #include "la.h"
 #include "basic.h"
+
+using namespace LA;
 extern unsigned long lfact(const unsigned int n);
 extern unsigned long lbinom(unsigned long n, unsigned long k);
 extern int ibinom(int n, int k);
