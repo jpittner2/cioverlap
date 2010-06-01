@@ -744,6 +744,7 @@ while(4==fscanf(f,"%d %d %d %d",&x1,&x2,&x3,&x4))
 	(*r)(x4-1,x2-1)=1;
 	}
 fclose(f);
+for(int i=0; i<min(nbras,nkets); ++i) (*r)[i][i]=1;
 cout <<"Screening mask\n"<< *r<<endl;
 return r;
 }
