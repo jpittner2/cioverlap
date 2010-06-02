@@ -43,18 +43,26 @@
 #include "qsort.h"
 
 
-void do_cis_slater(int ncore, int nocc, int nvirt)
+void do_cis_slater(int ncore0, int nocc0, int nvirt0, int inactive_occ, int inactive_virt)
 {
 
-slaterdet tmp(2*nocc); //spin restricted, closed shell fermi vacuum
+cout <<"core occ virt freeze disc "<<ncore0<<" "<<nocc0<<" "<<nvirt0<<" "<<inactive_occ<<" "<<inactive_virt<<endl;
+
+int ncore = ncore0+inactive_occ;
+int nocc = nocc0-inactive_occ;
+int nvirt = nvirt0-inactive_virt;
+
+slaterdet tmp(2*(nocc+ncore)); //spin restricted, closed shell fermi vacuum
 
 int slaterfile=open("slaterfile",O_WRONLY|O_CREAT,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
 
 for(int iocc=1; iocc<=ncore; ++iocc) //generate fixed core occupation
         {
-        tmp[2*ncore + 2*iocc-2] = iocc; 
-        tmp[2*ncore + 2*iocc-1] = -iocc;
+        tmp[2*iocc-2] = iocc; 
+        tmp[2*iocc-1] = -iocc;
         }
+
+//fermi vacuum determinant
 
 for(int iocc=1; iocc<=nocc; ++iocc) 
 	{
@@ -62,9 +70,9 @@ for(int iocc=1; iocc<=nocc; ++iocc)
 	tmp[2*ncore + 2*iocc-1] = -iocc -ncore;
 	}
 
-tmp.put(slaterfile,false);	//fermi vacuum
+tmp.put(slaterfile,false);	
 
-//order of indices will occ,virt
+//order of indices will be occ,virt
 for(int iocc=1; iocc<=nocc; ++iocc)
 	for(int ivirt=nocc+1; ivirt<=nocc+nvirt; ++ivirt)
 		{
@@ -76,6 +84,8 @@ for(int iocc=1; iocc<=nocc; ++iocc)
 		tmp.put(slaterfile,false);	 //beta excitation
 		tmp[2*ncore + 2*iocc-1] = -iocc - ncore;
 		}
+
+cout <<"Number of determinants generated = "<<1+2*nocc*nvirt<<endl;
 
 close(slaterfile);
 }
@@ -90,6 +100,21 @@ sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 #endif
 
+int inactive_occ=0;
+if(argc>2 && !strcmp(argv[1],"-i"))
+        {
+        sscanf(argv[2],"%d",&inactive_occ);
+        argc -=2; argv+=2;
+        }
+
+int inactive_virt=0;
+if(argc>2 && !strcmp(argv[1],"-I"))
+        {
+        sscanf(argv[2],"%d",&inactive_virt);
+        argc -=2; argv+=2;
+        }
+
+
 cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
@@ -97,7 +122,7 @@ cout.setf(ios::fixed);
 int ncore,nocc,nvirt;
 cin >>ncore >>nocc >>nvirt;
 
-do_cis_slater(ncore,nocc,nvirt);
+do_cis_slater(ncore,nocc,nvirt,inactive_occ,inactive_virt);
 }
 
 

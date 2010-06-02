@@ -103,7 +103,6 @@ for(int i=0; i<ncore; ++i)
 	int jbr=0;
         for(int j=0; j<nelec; ++j)
 		{
-		cout <<"here1\n";
 		if(inversedorbitals)
                         {
                         if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,nactive-abs(cols[j])+ncore);
@@ -397,6 +396,7 @@ Ssl.add(itrue,ktrue,dd);
 
 
 //suitable for small cis, we do not care much about memory needs, just try not to really waste
+//all paths go to this routine
 
 NRMat<REAL> CIoverlap_slater(
 	const NRMat<REAL> &brasl, //slaterCIsize x n
@@ -425,6 +425,7 @@ NRMat<REAL> CIoverlap_slater(
 int motot=mo+ncore+ndiscarded;
 int ao=braLCAO.nrows();
 lexindex sl=(lexindex)brasl.nrows();
+
 
 if(activerange)
 	{
@@ -592,6 +593,13 @@ cout <<"slater basis "<<slaters<<endl;
 
 //precompute and store in a file a list giving all determinants to consider from given one in the Ssl computation
 //Note: symmetry of non-neglected Ssl entries is not in general present, if the bra2ket permutation has cycles longer than two
+
+if(truncation<0) 
+	{
+	cout <<"Omitting excitlistfile generation\n";
+	make_excitlist=false;
+	}
+
 if(make_excitlist)
 	{
 	clock_t t0=clock();
@@ -668,23 +676,41 @@ SparseMat<REAL> Ssl(sl,sl);
 unsigned long skipcount=0;
 unsigned long computedcount=0;
 clock_t t0=clock();
-lseek(excitlistfile,0,SEEK_SET);
+if(truncation>=0) lseek(excitlistfile,0,SEEK_SET);
 lexindex maxlen=0;
-if(sizeof(lexindex)!=read(excitlistfile,&maxlen,sizeof(lexindex))) laerror("excitlist read error 1");
-if(maxlen==0) laerror("unfinished excitlistfile encountered");
+if(truncation>=0)
+	{
+	if(sizeof(lexindex)!=read(excitlistfile,&maxlen,sizeof(lexindex))) laerror("excitlist read error 1");
+	if(maxlen==0) laerror("unfinished excitlistfile encountered");
+	}
+else
+	maxlen=1;
 NRVec<lexindex> excitlist(maxlen);
+cout<<"Number of determinants in the wavefunctions = "<<sl<<endl;
+cout<<"Done 0%\n"; cout.flush();
+int percent=0;
 for(lexindex i=0; i<sl; ++i)
 	{
+	if((i*100)/sl > percent)
+		{
+		percent = (i*100)/sl;
+		cout<<" "<<percent<<"%"; cout.flush();
+		}
 	lexindex ntot;
-	if(sizeof(lexindex)!=read(excitlistfile,&ntot,sizeof(lexindex))) laerror("excitlist read error 2");
-	if(ntot*sizeof(lexindex)!=(lexindex)read(excitlistfile,&excitlist[0],ntot*sizeof(lexindex))) laerror("excitlist read error 3");
-	for(lexindex jj=0; jj<ntot; ++jj)	
+	if(truncation>=0)
+		{
+		if(sizeof(lexindex)!=read(excitlistfile,&ntot,sizeof(lexindex))) laerror("excitlist read error 2");
+		if(ntot*sizeof(lexindex)!=(lexindex)read(excitlistfile,&excitlist[0],ntot*sizeof(lexindex))) laerror("excitlist read error 3");
+		}
+	for(lexindex jj= (truncation>=0? 0 : i) ; jj<(truncation>=0? ntot :sl); ++jj)	
 			{
-			perform_overlap(i,excitlist[jj],&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
-			if(i!=excitlist[jj]) perform_overlap(excitlist[jj],i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
+			lexindex jjx;
+			jjx = truncation>=0 ? excitlist[jj] : jj;
+			perform_overlap(i,jjx,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
+			if(i!=jjx) perform_overlap(jjx,i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
 			}
 	}
-cout<< "overlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+cout<< "\noverlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
 slaters.resize(0,0);// free memory
 
 #ifdef DEBUG
@@ -705,8 +731,8 @@ cout <<"Ssl diagonal elements\n";
 for(lexindex i=0; i<sl; ++i) cout <<"det "<<i<<": "<<Ssltest(i,i)<<endl;
 #endif
 
-cout <<"Number of computed overlap determinants = "<<computedcount<<endl;
-if(screeningthr>0) cout <<"Number of skipped determinants at screening threshold "<<screeningthr<<" = "<<skipcount<<endl;
+cout <<"Number of computed overlap determinant pairs = "<<computedcount<<endl;
+if(screeningthr>0) cout <<"Number of skipped determinant pairs at screening threshold "<<screeningthr<<" = "<<skipcount<<endl;
 
 
 //contract bras and kets with the overlaps in Slater basis 
@@ -799,6 +825,8 @@ citrafo.resize(0,0); //free memory
 return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,screeningthr,activerange,inactive,screening_mask);
 }
 
+
+
 NRMat<REAL> docigugaoverlap(REAL screeningthr, int excitrank, int *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 NRVec<gelfpat> gelfbasis;
@@ -849,6 +877,10 @@ return SCI;
 NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,int *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 
+//NOTE: ncore are only such core orbitals which are not included in slaterfile
+//NOTE  inactive orbitals by -i option are NOT counted as core here
+//NOTE: discarded orbitals habe to be included so that all dimensions fit
+//
 int nbas,ncore,ndisc,nactive,nelec;
 cin >>nbas >>ncore >>ndisc >>nelec;
 nactive=nbas-ncore-ndisc;

@@ -64,7 +64,11 @@ FREC mark1,mark2;
 if(sizeof(FREC)!= readall(f,&mark1,sizeof(FREC))) laerror("cannot read sif file 1a");
 if(sizeof(sifs_header)!= readall(f,&header,sizeof(sifs_header))) laerror("cannot read sif file 3a");
 if(sizeof(FREC)!= readall(f,&mark2,sizeof(FREC))) laerror("cannot read sif file 2a");
-if(mark1!=mark2) laerror("record mismatch in sif file 1a");
+if(mark1!=mark2) 
+	{
+	cerr<< mark1<<" "<<sizeof(sifs_header)<<" "<<mark2<<endl;
+	laerror("record mismatch in sif file 1a");
+	}
 
 //allocate
 titles= new TITLE[header.ntitle];
