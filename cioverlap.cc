@@ -1076,8 +1076,10 @@ if(f>=0)
 			maxoverlapindex=j;
 			maxoverlap=abs(SCI(i,j));
 			}
+
+		if(i!=maxoverlapindex) cout <<"Note: state character exchanged: "<<i<<" -> "<<maxoverlapindex<<endl;
 	
-		if(SCI(i,maxoverlapindex)<0)
+		if(SCI(i,i)<0)
 			{	
 	 		phases[i]= -1;
 			for(int j=0; j<SCI.ncols(); ++j) SCI(i,j) *= -1;
