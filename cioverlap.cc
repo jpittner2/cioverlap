@@ -45,7 +45,7 @@
 #include "nonclass.h"
 #include "qsort.h"
 
-#undef DEBUG
+#define DEBUG
 
 #include <cstdlib>
 #include <cmath>
@@ -64,6 +64,7 @@ const twooverlaps<MAT>  slatersubmatrices(const MAT a, const int nelec, const IN
 {
 twooverlaps<MAT> r;
 
+const int ncoreshift=0; //even with frozen core, the numbering of MOs is NOT shifted
 
 int nalpha=0;
 int nbeta=0;
@@ -105,19 +106,19 @@ for(int i=0; i<ncore; ++i)
 		{
 		if(inversedorbitals)
                         {
-                        if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,nactive-abs(cols[j])+ncore);
-                        else          r.alpha(i,ncore+ jac++) = a(i,nactive-abs(cols[j])+ncore);
+                        if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,nactive-abs(cols[j])+ncoreshift);
+                        else          r.alpha(i,ncore+ jac++) = a(i,nactive-abs(cols[j])+ncoreshift);
 
-                        if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(nactive-abs(rows[j])+ncore,i);
-                        else          r.alpha(ncore+ jar++,i) = a(nactive-abs(rows[j])+ncore,i);
+                        if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(nactive-abs(rows[j])+ncoreshift,i);
+                        else          r.alpha(ncore+ jar++,i) = a(nactive-abs(rows[j])+ncoreshift,i);
                         }
                 else
                         {
-			if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,abs(cols[j])+ncore-1); 
-			else	      r.alpha(i,ncore+ jac++) = a(i,abs(cols[j])+ncore-1); 
+			if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,abs(cols[j])+ncoreshift-1); 
+			else	      r.alpha(i,ncore+ jac++) = a(i,abs(cols[j])+ncoreshift-1); 
 
-			if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(abs(rows[j])+ncore-1,i);
-			else	      r.alpha(ncore+ jar++,i) = a(abs(rows[j])+ncore-1,i);
+			if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(abs(rows[j])+ncoreshift-1,i);
+			else	      r.alpha(ncore+ jar++,i) = a(abs(rows[j])+ncoreshift-1,i);
                         }
 		
 		}
@@ -134,8 +135,8 @@ for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
                 {
 		cout <<"here2\n";
-                if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(nactive-abs(rows[i])+ncore,nactive-abs(cols[j])+ncore);
-                if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(nactive-abs(rows[i])+ncore,nactive-abs(cols[j])+ncore);
+                if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
+                if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
                 if(cols[j]<0) ++jb; else ++ja;
                 }
         if(rows[i]<0) ++ib; else ++ia;
@@ -150,8 +151,8 @@ for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
 		{
 		
-		if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
-		if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
+		if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
+		if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
 		if(cols[j]<0) ++jb; else ++ja;
 		}
 	if(rows[i]<0) ++ib; else ++ia;
@@ -183,13 +184,13 @@ for(int i=0; i<ncore2; ++i)
 		int si= i&1? -1:1;
 		if(inversedorbitals)
 			{
-			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a(i/2,nactive-abs(cols[j])+ncore);
-                        r(ncore2+j,i) = si*rows[j]<0 ? 0. : a(nactive-abs(rows[j])+ncore,i/2);
+			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a(i/2,nactive-abs(cols[j])+ncoreshift);
+                        r(ncore2+j,i) = si*rows[j]<0 ? 0. : a(nactive-abs(rows[j])+ncoreshift,i/2);
 			}
 		else
 			{
-			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a(i/2,abs(cols[j])+ncore-1);
-			r(ncore2+j,i) = si*rows[j]<0 ? 0. : a(abs(rows[j])+ncore-1,i/2);
+			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a(i/2,abs(cols[j])+ncoreshift-1);
+			r(ncore2+j,i) = si*rows[j]<0 ? 0. : a(abs(rows[j])+ncoreshift-1,i/2);
 			}
 		}
 
@@ -197,11 +198,11 @@ for(int i=0; i<ncore2; ++i)
 if(inversedorbitals)
 for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
-                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(nactive-abs(rows[i])+ncore,nactive-abs(cols[j])+ncore);
+                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
 else
 for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
-                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(abs(rows[i])+ncore-1,abs(cols[j])+ncore-1);
+                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
 return r;
 }
 #endif
@@ -278,7 +279,7 @@ cout << "eliminated matrix\n"<<a;
 REAL d=precomp->det;
 for(int i=inactive; i<a.nrows(); ++i) d *= a(i,i);
 #ifdef DEBUG
-cout "determinant = "<<d<<endl;
+cout << "determinant = "<<d<<endl;
 #endif
 return d;
 }
@@ -368,7 +369,7 @@ twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],sla
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
 cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
-cout <<"TESTxxx\n"<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
+cout <<"Overlap submatrices alpha, beta:\n"<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
 #endif
 REAL da,db;
 if(inactive>1) //simplified computation from a precomputed intermediate for efficiency
@@ -461,8 +462,8 @@ Smo.gemm(0.,braLCAO,'t',tmp,'n',1.);
 Smo= (Smo+Smo.transpose())*.5;
 */
 
-cout <<"test Smo\n"<<Smo;
-/* test
+//#define UNIT_SMO
+#ifdef UNIT_SMO
 			//try to put here a fake diagonal Smo 
 			{
 			for(int kk=0; kk<Smo.nrows(); ++kk)
@@ -475,7 +476,8 @@ cout <<"test Smo\n"<<Smo;
 					}
 			}
 			cout <<"Adjusted Smo\n"<<Smo;
-*/
+#endif
+cout <<"test Smo\n"<<Smo;
 
 //find out largest overlap mapping between bra and ket MOs for later need
 //this should preferably be based not on Smo but on overlap of Loewdin-normalized LCAO at the two geometries
@@ -710,7 +712,8 @@ for(lexindex i=0; i<sl; ++i)
 			if(i!=jjx) perform_overlap(jjx,i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
 			}
 	}
-cout<< "\noverlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+cout<< " 100%\noverlap calculation CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+cout.flush();
 slaters.resize(0,0);// free memory
 
 #ifdef DEBUG
@@ -884,6 +887,8 @@ NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,int *activerange=
 int nbas,ncore,ndisc,nactive,nelec;
 cin >>nbas >>ncore >>ndisc >>nelec;
 nactive=nbas-ncore-ndisc;
+cout << "Number of frozen core orbitals (not in slaterfile) = "<<ncore<<endl;
+cout << "Number of discarded virtual orbitals = "<<ndisc<<endl;
 
 int slaterfile=open("slaterfile",O_RDWR,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
 int excitlistfile=open("excitlistfile",O_CREAT|O_LARGEFILE|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
