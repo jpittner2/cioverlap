@@ -66,6 +66,9 @@ for(int i=0; i<nstate-1; ++i) cin >>tddft_coefs[i];
 int nocc_eff = nocc-inactive_occ;
 int nvirt_eff = nvirt - inactive_virt;
 
+cout <<"nocc_eff = "<<nocc_eff<<endl;
+cout <<"virt_eff = "<<nvirt_eff<<endl;
+
 int civec_file=open("casidawf",O_WRONLY|O_CREAT,0777); if(civec_file<0) {perror("cannot open");laerror("IO error");}
 
 cout <<"cis_casida freezing "<<inactive_occ <<" discarding "<<inactive_virt<<endl;
@@ -96,7 +99,7 @@ for(int i=0; i<nstate-1; ++i)
 			cis_coefs(i,1+2*(iocc*nvirt_eff+ivirt)) = 
 			cis_coefs(i,1+2*(iocc*nvirt_eff+ivirt)+1) = tddft_coefs[i](iocc+inactive_occ,ivirt) * norm * 
 					(do_casida?
-				sqrt( (orbener[ivirt+ncore+inactive_occ+nocc] - orbener[iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
+				sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
 				:1.);
 			}
 	//normalize

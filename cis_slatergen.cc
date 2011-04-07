@@ -52,6 +52,10 @@ int ncore = ncore0+inactive_occ;
 int nocc = nocc0-inactive_occ;
 int nvirt = nvirt0-inactive_virt;
 
+cout <<"nocc_eff = "<<nocc<<endl;
+cout <<"virt_eff = "<<nvirt<<endl;
+
+
 slaterdet tmp(2*(nocc+ncore)); //spin restricted, closed shell fermi vacuum
 
 int slaterfile=open("slaterfile",O_WRONLY|O_CREAT,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
