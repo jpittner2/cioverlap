@@ -45,7 +45,7 @@
 #include "nonclass.h"
 #include "qsort.h"
 
-#define DEBUG
+#undef DEBUG
 
 #include <cstdlib>
 #include <cmath>
@@ -537,7 +537,7 @@ for(int i=0; i<motot; ++i) cout << i<<" : "<<Smo[i][bra2ket[i]]<<endl;
 for(int i=ncore; i<motot-ndiscarded; ++i) if(bra2ket[i]!=i) 
 	{
 	needpermute=true;
-	if(bra2ket[i]<ncore||bra2ket[i]>=motot-ndiscarded) laerror("MO swap outside of active space occured");
+	if(bra2ket[i]<ncore||bra2ket[i]>=motot-ndiscarded) {cout <<"Warning: MO swap outside of active space occured\n");}
 	}
 
 skippermute:
@@ -570,6 +570,7 @@ if(reorderslbasis && !permuteslvectors) //was not reordered previously
 	//read the input basis
 	lseek(slaterfile,0,SEEK_SET);
 	slaters.get(slaterfile,false);
+	if(slaters.checkzero()) laerror("malformed slaterfile encountered, perhaps cipc/mcpc was compiled without --assume byterecl");
 	//sort
 	NRVec<SPMatindex> slperm(sl);
 	for(lexindex i=0; i<sl; ++i) slperm[i]=i;
@@ -589,6 +590,7 @@ if(reorderslbasis && !permuteslvectors) //was not reordered previously
 	}
 lseek(slaterfile,0,SEEK_SET);
 slaters.get(slaterfile,false);
+if(slaters.checkzero()) laerror("malformed slaterfile encountered, perhaps cipc was compiled without --assume byterecl");
 #ifdef DEBUG
 cout <<"slater basis "<<slaters<<endl;
 #endif
