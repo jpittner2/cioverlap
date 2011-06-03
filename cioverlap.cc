@@ -537,7 +537,7 @@ for(int i=0; i<motot; ++i) cout << i<<" : "<<Smo[i][bra2ket[i]]<<endl;
 for(int i=ncore; i<motot-ndiscarded; ++i) if(bra2ket[i]!=i) 
 	{
 	needpermute=true;
-	if(bra2ket[i]<ncore||bra2ket[i]>=motot-ndiscarded) {cout <<"Warning: MO swap outside of active space occured\n");}
+	if(bra2ket[i]<ncore||bra2ket[i]>=motot-ndiscarded) {cout <<"Warning: MO swap outside of active space occured\n";}
 	}
 
 skippermute:
