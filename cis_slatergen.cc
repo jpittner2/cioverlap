@@ -43,7 +43,7 @@
 #include "qsort.h"
 
 
-void do_cis_slater(int ncore0, int nocc0, int nvirt0, int inactive_occ, int inactive_virt)
+void do_cis_slater(int ncore0, int nocc0, int nvirt0, int inactive_occ, int inactive_virt, bool include_occ = 1, bool number_occ = 1)
 {
 
 cout <<"core occ virt freeze disc "<<ncore0<<" "<<nocc0<<" "<<nvirt0<<" "<<inactive_occ<<" "<<inactive_virt<<endl;
@@ -56,22 +56,26 @@ cout <<"nocc_eff = "<<nocc<<endl;
 cout <<"virt_eff = "<<nvirt<<endl;
 
 
-slaterdet tmp(2*(nocc+ncore)); //spin restricted, closed shell fermi vacuum
+slaterdet tmp(2*(nocc+include_occ?ncore:0)); //spin restricted, closed shell fermi vacuum
 
 int slaterfile=open("slaterfile",O_WRONLY|O_CREAT,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
 
-for(int iocc=1; iocc<=ncore; ++iocc) //generate fixed core occupation
+if(include_occ)
+    for(int iocc=1; iocc<=ncore; ++iocc) //generate fixed core occupation
         {
         tmp[2*iocc-2] = iocc; 
         tmp[2*iocc-1] = -iocc;
         }
 
+int shiftcore = include_occ? ncore:0;
+int numcore = number_occ?ncore:0;
+
 //fermi vacuum determinant
 
 for(int iocc=1; iocc<=nocc; ++iocc) 
 	{
-	tmp[2*ncore + 2*iocc-2] = iocc + ncore;
-	tmp[2*ncore + 2*iocc-1] = -iocc -ncore;
+	tmp[2*shiftcore + 2*iocc-2] = iocc + numcore;
+	tmp[2*shiftcore + 2*iocc-1] = -iocc -numcore;
 	}
 
 tmp.put(slaterfile,false);	
@@ -80,13 +84,13 @@ tmp.put(slaterfile,false);
 for(int iocc=1; iocc<=nocc; ++iocc)
 	for(int ivirt=nocc+1; ivirt<=nocc+nvirt; ++ivirt)
 		{
-		tmp[2*ncore + 2*iocc-2] = ivirt + ncore;
+		tmp[2*shiftcore + 2*iocc-2] = ivirt + numcore;
 		tmp.put(slaterfile,false); 		//alpha excitation
-		tmp[2*ncore + 2*iocc-2] = iocc + ncore;
+		tmp[2*shiftcore + 2*iocc-2] = iocc + numcore;
 
-		tmp[2*ncore + 2*iocc-1] = -ivirt -ncore;
+		tmp[2*shiftcore + 2*iocc-1] = -ivirt -numcore;
 		tmp.put(slaterfile,false);	 //beta excitation
-		tmp[2*ncore + 2*iocc-1] = -iocc - ncore;
+		tmp[2*shiftcore + 2*iocc-1] = -iocc - numcore;
 		}
 
 cout <<"Number of determinants generated = "<<1+2*nocc*nvirt<<endl;
@@ -104,12 +108,31 @@ sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
 #endif
 
+bool include_occ=1;
+bool number_occ=1;
 int inactive_occ=0;
 if(argc>2 && !strcmp(argv[1],"-i"))
         {
         sscanf(argv[2],"%d",&inactive_occ);
         argc -=2; argv+=2;
         }
+
+if(argc>2 && !strcmp(argv[1],"-j"))
+        {
+        sscanf(argv[2],"%d",&inactive_occ);
+        argc -=2; argv+=2;
+	include_occ=0;
+        }
+
+if(argc>2 && !strcmp(argv[1],"-k"))
+        {
+        sscanf(argv[2],"%d",&inactive_occ);
+        argc -=2; argv+=2;
+        include_occ=0;
+        number_occ=0;
+        }
+
+
 
 int inactive_virt=0;
 if(argc>2 && !strcmp(argv[1],"-I"))
@@ -126,7 +149,7 @@ cout.setf(ios::fixed);
 int ncore,nocc,nvirt;
 cin >>ncore >>nocc >>nvirt;
 
-do_cis_slater(ncore,nocc,nvirt,inactive_occ,inactive_virt);
+do_cis_slater(ncore,nocc,nvirt,inactive_occ,inactive_virt,include_occ,number_occ);
 }
 
 
