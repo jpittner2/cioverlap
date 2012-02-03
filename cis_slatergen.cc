@@ -56,7 +56,7 @@ cout <<"nocc_eff = "<<nocc<<endl;
 cout <<"virt_eff = "<<nvirt<<endl;
 
 
-slaterdet tmp(2*(nocc+include_occ?ncore:0)); //spin restricted, closed shell fermi vacuum
+slaterdet tmp(2*(nocc+(include_occ?ncore:0))); //spin restricted, closed shell fermi vacuum
 
 int slaterfile=open("slaterfile",O_WRONLY|O_CREAT,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
 
@@ -81,6 +81,7 @@ for(int iocc=1; iocc<=nocc; ++iocc)
 tmp.put(slaterfile,false);	
 
 //order of indices will be occ,virt
+//notice that we make replacement in place - parity of permutation to bring a given spinorb in front and after excitation to bring it back compensates
 for(int iocc=1; iocc<=nocc; ++iocc)
 	for(int ivirt=nocc+1; ivirt<=nocc+nvirt; ++ivirt)
 		{
