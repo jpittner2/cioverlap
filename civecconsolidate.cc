@@ -72,13 +72,13 @@ cin >>nelec>>orbnumshift ;
 
 //read ci vector
 NRMat<REAL> civec;
-f=open(argv[1],O_RDONLY); if(f<0) perror("cannot open file");
+f=open(argv[1],O_RDONLY|O_LARGEFILE); if(f<0) perror("cannot open file");
 civec.get(f,true);
 close(f);
 int ncivec=civec.nrows();
 lexindex cisize=civec.ncols();
 
-int ff=open(argv[5],O_RDONLY); //try to open consolidatelistfile
+int ff=open(argv[5],O_RDONLY|O_LARGEFILE); //try to open consolidatelistfile
 if(ff>=0) //it exists from previous calculation - just process the ci vector
 	{
 	cout <<"using an existing consolidatelistfile\n";
@@ -88,7 +88,7 @@ if(ff>=0) //it exists from previous calculation - just process the ci vector
 	if(sizeof(maxlist)!=read(ff,&maxlist,sizeof(maxlist))) laerror("cannot read maxlist");
 	off64_t begin = lseek64(ff,0L,SEEK_CUR);
 
-	f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY,0777);
+	f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY|O_LARGEFILE,0777);
 	if(write(f,&ncivec,sizeof(int))!=sizeof(int)) laerror("cannot write");
 	if(write(f,&newcisize,sizeof(int))!=sizeof(int)) laerror("cannot write");
 	for(int i=0; i<ncivec; ++i) 
@@ -112,7 +112,7 @@ else //consolidatelistfile has to be created
 
 {
 cout <<"creating a new consolidatelistfile\n";
-ff=open(argv[5],O_CREAT|O_TRUNC|O_WRONLY,0777);
+ff=open(argv[5],O_CREAT|O_TRUNC|O_WRONLY|O_LARGEFILE,0777);
 if(ff<0) {perror("consolidatelistfile cannot open"); laerror("io error");}
 lexindex dummy=0;
 //placeholder for data written later
@@ -121,8 +121,9 @@ write(ff,&dummy,sizeof(dummy));
 
 //read slaterfile
 slaterbasis sl1f(cisize,nelec);
-f=open(argv[2],O_RDONLY); if(f<0) perror("cannot open file");
+f=open(argv[2],O_RDONLY|O_LARGEFILE); if(f<0) perror("cannot open file");
 sl1f.get(f,false);
+if(sl1f.checkzero()) laerror("malformed slaterfile encountered, perhaps cipc/mcpc was compiled without --assume byterecl");
 close(f);
 
 
@@ -185,7 +186,7 @@ if(write(ff,list,nlist*sizeof(lexindex))!=nlist*sizeof(lexindex)) laerror("canno
 	
 
 //write result
-f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY,0777);
+f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY|O_LARGEFILE,0777);
 if(write(f,&ncivec,sizeof(int))!=sizeof(int)) laerror("cannot write");
 if(write(f,&newcisize,sizeof(int))!=sizeof(int)) laerror("cannot write");
 for(int i=0; i<ncivec; ++i) 
@@ -193,7 +194,7 @@ for(int i=0; i<ncivec; ++i)
 		if(write(f,&civecnew(i,j),sizeof(REAL))!=sizeof(REAL)) laerror("cannot write");
 close(f);
 
-f=open(argv[4],O_CREAT|O_TRUNC|O_WRONLY,0777);
+f=open(argv[4],O_CREAT|O_TRUNC|O_WRONLY|O_LARGEFILE,0777);
 for(int j=0; j<newcisize; ++j)
 	{
 	if(orbnumshift)
