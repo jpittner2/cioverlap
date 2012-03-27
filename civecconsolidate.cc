@@ -62,9 +62,18 @@ cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
 
+REAL threshold=0.;
+if(argc>2 && !strcmp(argv[1],"-t"))
+        {
+        sscanf(argv[2],"%lf",&threshold);
+        argc -=2; argv+=2;
+        }
+
+
+
 //sorts -u the ci vector in slater basis with repeatedly generated slater determinants (from mycipc.x)
 //assumes that the same slaters are generated in the same orbital order (no canonicalization done here)
-if(argc<6)  laerror("civecconsolidate civecin slaterfilein civecout slaterfileout consolidatelistfile < nelec orbnumshift");
+if(argc<6)  laerror("civecconsolidate [-t thr] civecin slaterfilein civecout slaterfileout consolidatelistfile < nelec orbnumshift");
 
 int nelec,orbnumshift=0;
 
@@ -78,16 +87,20 @@ close(f);
 int ncivec=civec.nrows();
 lexindex cisize=civec.ncols();
 
+cout <<"number of CI vectors = "<<ncivec<<endl;
 cout <<"input CI size = "<<cisize<<endl;
 
 int ff=open(argv[5],O_RDONLY|O_LARGEFILE); //try to open consolidatelistfile
 if(ff>=0) //it exists from previous calculation - just process the ci vector
 	{
-	cout <<"using an existing consolidatelistfile\n";
 	lexindex newcisize;
 	int maxlist;
 	if(sizeof(newcisize)!=read(ff,&newcisize,sizeof(newcisize))) laerror("cannot read newcisize");
 	if(sizeof(maxlist)!=read(ff,&maxlist,sizeof(maxlist))) laerror("cannot read maxlist");
+
+	cout <<"using an existing consolidatelistfile with newcisize = "<<newcisize<<endl;
+        if(threshold>0.) laerror("thresholding in civecconsolidate is not compatible with reuse of consolidatelistfile");
+
 	off64_t begin = lseek64(ff,0L,SEEK_CUR);
 
 	f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY|O_LARGEFILE,0777);
@@ -148,7 +161,7 @@ int maxlist=1;
 lexindex nlist=1;
 int alloclist=64;
 lexindex *list= new lexindex[alloclist];
-int newcisize=0;
+unsigned int newcisize=0;
 memcpy(slnew[newcisize],sl1f[slperm1[0]],nelec*sizeof(spinorbindex));
 for(int j=0; j<ncivec; ++j) civecnew(j,0)=civec(j,slperm1[0]);
 list[0] = slperm1[0];
@@ -187,18 +200,44 @@ if(nlist>maxlist) maxlist=nlist;
 if(write(ff,&nlist,sizeof(nlist))!=sizeof(nlist)) laerror("cannot write");
 if(write(ff,list,nlist*sizeof(lexindex))!=nlist*sizeof(lexindex)) laerror("cannot write");
 	
+cout <<"Output consolidated CI size (before thresholding) = "<<newcisize<<endl;
+
+
+//thresholding
+NRVec<char> omit(newcisize);
+omit.clear();
+unsigned int newcisizethr=0;
+if(threshold>0.)
+    for(int j=0; j<newcisize; ++j)
+	{
+	++newcisizethr;
+	for(int i=0; i<ncivec; ++i) if(abs(civecnew(i,j)) > threshold) goto passed;
+	omit[j]=1;
+	--newcisizethr;
+	passed: ;
+	}
+else
+    newcisizethr=newcisize;
+
+cout <<"Output consolidated CI size (after thresholding) = "<<newcisizethr<<endl;
+
+
 
 //write result
 f=open(argv[3],O_CREAT|O_TRUNC|O_WRONLY|O_LARGEFILE,0777);
 if(write(f,&ncivec,sizeof(int))!=sizeof(int)) laerror("cannot write");
-if(write(f,&newcisize,sizeof(int))!=sizeof(int)) laerror("cannot write");
+if(write(f,&newcisizethr,sizeof(newcisizethr))!=sizeof(int)) laerror("cannot write");
 for(int i=0; i<ncivec; ++i) 
 	for(int j=0; j<newcisize; ++j)
+            if(!omit[j])
+		{
 		if(write(f,&civecnew(i,j),sizeof(REAL))!=sizeof(REAL)) laerror("cannot write");
+		}
 close(f);
 
 f=open(argv[4],O_CREAT|O_TRUNC|O_WRONLY|O_LARGEFILE,0777);
 for(int j=0; j<newcisize; ++j)
+    if(!omit[j])
 	{
 	if(orbnumshift)
 		{
@@ -214,12 +253,20 @@ for(int j=0; j<newcisize; ++j)
 close(f);
 
 //rewind consolidatelistfile and write newcisize and maxlist
-cout <<"Output consolidated CI size = "<<newcisize<<endl;
-cout <<"consolidatelistfile maxlist = "<<maxlist<<endl;
-lseek64(ff,0L,SEEK_SET);
-if(write(ff,&newcisize,sizeof(newcisize))!=sizeof(newcisize)) laerror("cannot write");
-if(write(ff,&maxlist,sizeof(maxlist))!=sizeof(maxlist)) laerror("cannot write");
-close(ff);
+if(threshold>0.) 
+	{
+	cout <<"consolidatelistfile not reusable with thresholding, removed\n";
+	close(ff);
+	unlink(argv[5]);
+	}
+else
+	{
+	cout <<"consolidatelistfile maxlist = "<<maxlist<<endl;
+	lseek64(ff,0L,SEEK_SET);
+	if(write(ff,&newcisize,sizeof(newcisize))!=sizeof(newcisize)) laerror("cannot write");
+	if(write(ff,&maxlist,sizeof(maxlist))!=sizeof(maxlist)) laerror("cannot write");
+	close(ff);
+	}
 }
 
 
