@@ -78,6 +78,8 @@ close(f);
 int ncivec=civec.nrows();
 lexindex cisize=civec.ncols();
 
+cout <<"input CI size = "<<cisize<<endl;
+
 int ff=open(argv[5],O_RDONLY|O_LARGEFILE); //try to open consolidatelistfile
 if(ff>=0) //it exists from previous calculation - just process the ci vector
 	{
@@ -120,6 +122,7 @@ write(ff,&dummy,sizeof(dummy));
 write(ff,&dummy,sizeof(dummy));
 
 //read slaterfile
+cout <<"reading slater determinants, no. of electrons = "<<nelec<<endl;
 slaterbasis sl1f(cisize,nelec);
 f=open(argv[2],O_RDONLY|O_LARGEFILE); if(f<0) perror("cannot open file");
 sl1f.get(f,false);
@@ -138,7 +141,7 @@ slsort_permbase=&slperm1[0];
 slsort_nelectrons=nelec;
 genqsort(0,(int)cisize-1,slsort_slbascmp,slsort_slbasswap);
 
-//apply permutation and merge remeated entries
+//apply permutation and merge repeated entries
 slaterbasis slnew(cisize,nelec);
 NRMat<REAL> civecnew(0.,ncivec,cisize);
 int maxlist=1;
@@ -211,6 +214,8 @@ for(int j=0; j<newcisize; ++j)
 close(f);
 
 //rewind consolidatelistfile and write newcisize and maxlist
+cout <<"Output consolidated CI size = "<<newcisize<<endl;
+cout <<"consolidatelistfile maxlist = "<<maxlist<<endl;
 lseek64(ff,0L,SEEK_SET);
 if(write(ff,&newcisize,sizeof(newcisize))!=sizeof(newcisize)) laerror("cannot write");
 if(write(ff,&maxlist,sizeof(maxlist))!=sizeof(maxlist)) laerror("cannot write");
