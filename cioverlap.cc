@@ -424,6 +424,7 @@ NRMat<REAL> CIoverlap_slater(
 	) 
 {
 int motot=mo+ncore+ndiscarded;
+cout <<"Number of frozen+active+discarded MOs = "<<motot<<endl;
 int ao=braLCAO.nrows();
 lexindex sl=(lexindex)brasl.nrows();
 
@@ -559,6 +560,8 @@ cout <<"application of the permutation has been switched off, since typically th
 needpermute=false;
 
 //read the slater basis into memory
+cout << "Slater basis dimensions are "<<sl<<" "<<nelec<<endl;
+cout <<"(total number of electrons including the ones in frozen orbitals is "<<nelec+2*ncore<<")"<<endl;
 slaterbasis slaters(sl,nelec);
 bool permuteslvectors=false;
 {
@@ -624,15 +627,15 @@ if(make_excitlist)
 		}
 	for(lexindex i=0; i<sl; ++i) //prepare the list for each slater det.
 		{
-		NRVec<char> notocc_i(2*mo+1);  //is in principle a bitvector but the "unpacked form" should be more efficient
-		for(int o=0; o<2*mo+1; ++o) notocc_i[o]=1;
-		for(int e=0; e<nelec; ++e) notocc_i[mo+slaters[i][e]]=0;
+		NRVec<char> notocc_i(2*(mo+ncore)+1);  //is in principle a bitvector but the "unpacked form" should be more efficient
+		for(int o=0; o<2*(mo+ncore)+1; ++o) notocc_i[o]=1;
+		for(int e=0; e<nelec; ++e) notocc_i[mo+ncore+slaters[i][e]]=0;
 		//setup an active space, where a difference in occupation does not count
 		//not to degrade performance it is also handeled via notocc_i flags
 		if(activerange) 
 			{
 			for(int o=activerange[0]; o<=activerange[1]; ++o) 
-				notocc_i[mo+o]=notocc_i[mo-o]=0;
+				notocc_i[mo+ncore+o]=notocc_i[mo+ncore-o]=0;
 			}
 		//
 		allowedlist[0]=i;
@@ -649,7 +652,7 @@ if(make_excitlist)
 			if(include_it<0) goto skipthis;
 			for(int e=0; e<nelec; ++e)
 				{
-				if(notocc_i[mo+sj[e]]) --include_it;
+				if(notocc_i[mo+ncore+sj[e]]) --include_it;
 				if(include_it<0) goto skipthis;
 				}	
 			allowedlist[ntot++]=j;
@@ -847,16 +850,16 @@ int nbas,ncore,ndisc;
 cin >>nbas >>ncore >>ndisc;
 if(nbas!=n) laerror("inconsisten CIoverlap input");
 
-int slaterfile=open("slaterfile",O_CREAT|O_RDWR,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
-int citrfile=open("citrfile",O_CREAT|O_RDWR,0777); if(citrfile<0) {perror("cannot open");laerror("IO error");}
+int slaterfile=open("slaterfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
+int citrfile=open("citrfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(citrfile<0) {perror("cannot open");laerror("IO error");}
 int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
 
 NRMat<REAL> bras,kets;
 int f;
-f=open("eivectors1",O_RDONLY); if(f<0) {perror("cannot open");laerror("IO error");}
+f=open("eivectors1",O_RDONLY|O_LARGEFILE); if(f<0) {perror("cannot open");laerror("IO error");}
 bras.get(f,true,true);
 close(f);
-f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open");laerror("IO error");}
+f=open("eivectors2",O_RDONLY|O_LARGEFILE); if(f<0) {perror("cannot open");laerror("IO error");}
 kets.get(f,true,true);
 close(f);
 
@@ -883,25 +886,28 @@ NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,int *activerange=
 {
 
 //NOTE: ncore are only such core orbitals which are not included in slaterfile
+//NOTE: slaterfile numbering is expected to start from ncore+1
 //NOTE  inactive orbitals by -i option are NOT counted as core here
 //NOTE: discarded orbitals habe to be included so that all dimensions fit
+//NOTE: nelec should NOT include the 2*ncore frozen electrons
 //
 int nbas,ncore,ndisc,nactive,nelec;
 cin >>nbas >>ncore >>ndisc >>nelec;
 nactive=nbas-ncore-ndisc;
 cout << "Number of frozen core orbitals (not in slaterfile) = "<<ncore<<endl;
 cout << "Number of discarded virtual orbitals = "<<ndisc<<endl;
+cout << "Number of not frozen electrons = " <<nelec<<endl;
 
-int slaterfile=open("slaterfile",O_RDWR,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
+int slaterfile=open("slaterfile",O_RDWR|O_LARGEFILE,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
 int excitlistfile=open("excitlistfile",O_CREAT|O_LARGEFILE|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
-int slaterpermfile=open("slaterpermfile",O_CREAT|O_RDWR,0777); if(slaterpermfile<0) {perror("cannot open slaterpermfile");laerror("IO error");}
+int slaterpermfile=open("slaterpermfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(slaterpermfile<0) {perror("cannot open slaterpermfile");laerror("IO error");}
 
 NRMat<REAL> bras,kets;
 int f;
-f=open("eivectors1",O_RDONLY); if(f<0) {perror("cannot open eivectors1");laerror("IO error");}
+f=open("eivectors1",O_RDONLY|O_LARGEFILE); if(f<0) {perror("cannot open eivectors1");laerror("IO error");}
 bras.get(f,true,true);
 close(f);
-f=open("eivectors2",O_RDONLY); if(f<0) {perror("cannot open eivectors2");laerror("IO error");}
+f=open("eivectors2",O_RDONLY|O_LARGEFILE); if(f<0) {perror("cannot open eivectors2");laerror("IO error");}
 kets.get(f,true,true);
 close(f);
 
