@@ -573,6 +573,14 @@ if(reorderslbasis && !permuteslvectors) //was not reordered previously
 	//read the input basis
 	lseek(slaterfile,0,SEEK_SET);
 	slaters.get(slaterfile,false);
+	//check that the whole slaterfile has been exhausted by the read to prevent mismatch in the number of electrons
+	{
+	unsigned char dummy;
+	int r = read(slaterfile,&dummy,1);
+	if (r>0) laerror("slaterfile is larger than expected, check the number of electrons in cioverlap input");
+	if (r<0) laerror("unexpected error when testing slaterfile eof");
+	}
+	//check for illegal content (orbital number 0)	
 	if(slaters.checkzero()) laerror("malformed slaterfile encountered, perhaps cipc/mcpc was compiled without --assume byterecl");
 	//sort
 	NRVec<SPMatindex> slperm(sl);
@@ -593,6 +601,13 @@ if(reorderslbasis && !permuteslvectors) //was not reordered previously
 	}
 lseek(slaterfile,0,SEEK_SET);
 slaters.get(slaterfile,false);
+{
+unsigned char dummy;
+int r = read(slaterfile,&dummy,1);
+if (r>0) laerror("slaterfile is larger than expected, check the number of electrons in cioverlap input");
+if (r<0) laerror("unexpected error when testing slaterfile eof");
+}
+//check for illegal content (orbital number 0)
 if(slaters.checkzero()) laerror("malformed slaterfile encountered, perhaps cipc was compiled without --assume byterecl");
 #ifdef DEBUG
 cout <<"slater basis "<<slaters<<endl;
