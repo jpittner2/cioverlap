@@ -69,7 +69,7 @@ int nvirt_eff = nvirt - inactive_virt;
 cout <<"nocc_eff = "<<nocc_eff<<endl;
 cout <<"virt_eff = "<<nvirt_eff<<endl;
 
-int civec_file=open("casidawf",O_WRONLY|O_CREAT,0777); if(civec_file<0) {perror("cannot open");laerror("IO error");}
+int civec_file=open("casidawf",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(civec_file<0) {perror("cannot open");laerror("IO error");}
 
 cout <<"cis_casida freezing "<<inactive_occ <<" discarding "<<inactive_virt<<endl;
 

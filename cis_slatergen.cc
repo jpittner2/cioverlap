@@ -58,7 +58,7 @@ cout <<"virt_eff = "<<nvirt<<endl;
 
 slaterdet tmp(2*(nocc+(include_occ?ncore:0))); //spin restricted, closed shell fermi vacuum
 
-int slaterfile=open("slaterfile",O_WRONLY|O_CREAT,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
+int slaterfile=open("slaterfile",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(slaterfile<0) {perror("cannot open");laerror("IO error");}
 
 if(include_occ)
     for(int iocc=1; iocc<=ncore; ++iocc) //generate fixed core occupation
