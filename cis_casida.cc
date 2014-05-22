@@ -47,61 +47,93 @@
 //in contrast, inactive_occ and inactive_virt are numbers core and virtuals to be dropped at this stage, for which there are 
 //elements in the tddft_coefs to be ignored.
 
-void do_cis_casida(int ncore, int nocc, int nvirt, bool orthonormalize, bool do_casida, int inactive_occ, int inactive_virt)
+void do_cis_casida(bool uhf, int ncore, int (&nocc)[2], int (&nvirt)[2], bool orthonormalize, bool do_casida, int inactive_occ, int inactive_virt)
 {
-cout <<"core, occ, virt, freeze, discard "<<ncore<<" "<<nocc<<" "<<nvirt<<" "<<inactive_occ<<" "<<inactive_virt<<endl;
+cout <<"core, occ, virt, freeze, discard "<<ncore<<" "<<nocc[0]<<" "<<nocc[1]<<" "<<nvirt[0]<<" "<<nvirt[1]<<" "<<inactive_occ<<" "<<inactive_virt<<endl;
 
 if(inactive_occ || inactive_virt) orthonormalize=true; //dropping slightly destroys the present orthonormality of tddft response coefficients
 
 cout <<"Using casida factors ? "<<do_casida<<endl;
 cout <<"Performing reorthonormalization ? "<<orthonormalize<<endl;
 
-NRVec<REAL> energies, orbener;
+NRVec<REAL> energies, orbener[2];
 
-cin >>orbener;
+cin >>orbener[0];
+if(uhf) cin >>orbener[1]; else orbener[1] = orbener[0];
+
 cin >> energies; int nstate=energies.size();
-NRVec<NRMat<REAL> > tddft_coefs(nstate);
-for(int i=0; i<nstate-1; ++i) cin >>tddft_coefs[i];
 
-int nocc_eff = nocc-inactive_occ;
-int nvirt_eff = nvirt - inactive_virt;
+NRMat<NRMat<REAL> > tddft_coefs(nstate,2);
+for(int i=0; i<nstate-1; ++i) 
+	{
+	cin >>tddft_coefs(i,0);
+	if(uhf) cin >>tddft_coefs(i,1);
+	else {tddft_coefs(i,1) = tddft_coefs(i,0);}
+	}
 
-cout <<"nocc_eff = "<<nocc_eff<<endl;
-cout <<"virt_eff = "<<nvirt_eff<<endl;
+int nocc_eff[2];  nocc_eff[0]= nocc[0]-inactive_occ; nocc_eff[1]= nocc[1]-inactive_occ;
+int nvirt_eff[2];  nvirt_eff[0] = nvirt[0] - inactive_virt; nvirt_eff[1] = nvirt[1] - inactive_virt;
+
+cout <<"nocc_eff = "<<nocc_eff[0]<<" "<<nocc_eff[1]<<endl;
+cout <<"virt_eff = "<<nvirt_eff[0]<<" "<<nvirt_eff[1]<<endl;
 
 int civec_file=open("casidawf",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(civec_file<0) {perror("cannot open");laerror("IO error");}
 
 cout <<"cis_casida freezing "<<inactive_occ <<" discarding "<<inactive_virt<<endl;
 
 //create eivecfile header
-int dim[2]={nstate,1+2*nocc_eff*nvirt_eff};
+int ndets = 1+nocc_eff[0]*nvirt_eff[0]+nocc_eff[1]*nvirt_eff[1];
+
+int dim[2]={nstate,ndets};
 write(civec_file,dim,2*sizeof(int));
-cout<<"Number of determinants = "<<1+2*nocc_eff*nvirt_eff<<endl;
+cout<<"Number of determinants = "<<ndets<<endl;
+
 
 //create the trivial ground state
 REAL zero=0;
 REAL one=1;
 write(civec_file,&one,sizeof(REAL));
-for(int i=0; i<2*nocc_eff*nvirt_eff; ++i) write(civec_file,&zero,sizeof(REAL));
+for(int i=0; i<ndets-1; ++i) write(civec_file,&zero,sizeof(REAL));
 
 
 //create records for excited states
 REAL norm=1./sqrt(2.);
-NRMat<REAL> cis_coefs(nstate-1,2*nocc_eff*nvirt_eff+1);
+NRMat<REAL> cis_coefs(nstate-1,ndets);
 NRSMat<REAL> casidaoverlaps(nstate-1);
+
 for(int i=0; i<nstate-1; ++i)
 	{
+	cis_coefs(i,0)=0.; // no ground state det contrib.
 	//optional casida's adjustment of the coefficients
-	for(int iocc=0; iocc<nocc_eff; ++iocc)
-		for(int ivirt=0; ivirt<nvirt_eff; ++ivirt)
+	if(uhf) //no extra norm factor and new order of dets - first all alpha exc, then all beta exc.
+		{
+		//must be same order of loops as in cis_slatergen case so that coefficients correspond to determinants
+		int ithru=0;
+		for(int spin=0; spin<=1; ++spin)
+			for(int iocc=0; iocc<nocc[spin]; ++iocc)
+				for(int ivirt=0; ivirt<nvirt[spin]; ++ivirt)
+					{
+					cis_coefs(i,++ithru) = tddft_coefs(i,spin)(iocc+inactive_occ,ivirt)	
+						*(do_casida?
+						sqrt( (orbener[spin][ivirt+ncore+nocc[spin]] - orbener[spin][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
+						:1.);
+					}
+
+		}
+	else //rhf - keep original order of determinants and use 1/sqrt2 factor
+	    {
+  	    for(int iocc=0; iocc<nocc_eff[0]; ++iocc)
+		for(int ivirt=0; ivirt<nvirt_eff[0]; ++ivirt)
 			{
-			cis_coefs(i,0)=0.;
-			cis_coefs(i,1+2*(iocc*nvirt_eff+ivirt)) = 
-			cis_coefs(i,1+2*(iocc*nvirt_eff+ivirt)+1) = tddft_coefs[i](iocc+inactive_occ,ivirt) * norm * 
+			//here the position is computed explicitly but it should run in ascending order, too
+			cis_coefs(i,1+2*(iocc*nvirt_eff[0]+ivirt)) = 
+			cis_coefs(i,1+2*(iocc*nvirt_eff[0]+ivirt)+1) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) 
+					* norm * 
 					(do_casida?
-				sqrt( (orbener[ivirt+ncore+nocc] - orbener[iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
+				sqrt( (orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
 				:1.);
 			}
+            }
 	//normalize
 	if(do_casida)
 	{
@@ -114,24 +146,26 @@ for(int i=0; i<nstate-1; ++i)
 
 	//check whether the neglect of inactive orbitals was adequate
 	REAL tmp, sumsqr=0.;
-	for(int iocc=0; iocc<inactive_occ; ++iocc)
-		for(int ivirt=0; ivirt<nvirt; ++ivirt)
+        for(int spin=0; spin<uhf?2:1; ++spin)
+	    for(int iocc=0; iocc<inactive_occ; ++iocc)
+		for(int ivirt=0; ivirt<nvirt[spin]; ++ivirt)
 			{
-			tmp=tddft_coefs[i](iocc,ivirt);
+			tmp=tddft_coefs(i,spin)(iocc,ivirt);
 			sumsqr += tmp*tmp;
 			}
 	cout <<"Exc. state "<<i+1<<" sum of squares of frozen core TDDFT coefficients = "<<sumsqr<<endl;
 
 	sumsqr=0.;
-	for(int iocc=0; iocc<nocc; ++iocc)
-                for(int ivirt=nvirt_eff; ivirt<nvirt; ++ivirt)
+        for(int spin=0; spin<uhf?2:1; ++spin)
+	    for(int iocc=0; iocc<nocc[spin]; ++iocc)
+                for(int ivirt=nvirt_eff[spin]; ivirt<nvirt[spin]; ++ivirt)
 			{
-                        tmp=tddft_coefs[i](iocc,ivirt);
+                        tmp=tddft_coefs(i,spin)(iocc,ivirt);
                         sumsqr += tmp*tmp;
                         }
         cout <<"Exc. state "<<i+1<<" sum of squares of frozen virtual TDDFT coefficients = "<<sumsqr<<endl;
 
-	}
+	}// state loop i
 
 cout <<"overlap matrix of Casida wavefunctions " << casidaoverlaps;
 
@@ -169,6 +203,8 @@ sigtraceback(SIGFPE,1);
 
 bool orthonormalize=false;
 bool do_casida=false;
+bool uhf=0;
+if(argc>1 && !strcmp(argv[1],"-U")) {uhf=1; --argc; ++argv;}
 if(argc>1 && !strcmp(argv[1],"-o")) {orthonormalize=true; --argc; ++argv;}
 if(argc>1 && !strcmp(argv[1],"-c")) {do_casida=true; --argc; ++argv;}
 
@@ -192,10 +228,12 @@ cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
 
-int ncore,nocc,nvirt;
-cin >>ncore >>nocc >>nvirt;
+int ncore,nocc[2],nvirt[2];
+cin >>ncore >>nocc[0] >>nvirt[0];
+if(uhf) cin >> nocc[1] >> nvirt[1];
+else {nocc[1]=nocc[0]; nvirt[1]=nvirt[0];}
 
-do_cis_casida(ncore,nocc,nvirt,orthonormalize,do_casida,inactive_occ,inactive_virt);
+do_cis_casida(uhf,ncore,nocc,nvirt,orthonormalize,do_casida,inactive_occ,inactive_virt);
 }
 
 
