@@ -15,6 +15,11 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+//this program computes overlaps of arbitrary wave functions expressed in Slater determinants or GUGA CSFs
+//UHF version now available
+//NO particular order of determinants is assumed - all dets are listed in Slaterfile and CI coefficients
+//in matching order are in the input
+
 #undef oldversion
 
 #include <iostream>
@@ -418,7 +423,7 @@ NRMat<REAL> CIoverlap_slater(
         const bool reorderslbasis=true, //the slater basis was not sorted before
 	const int slaterpermfile=-1, //file handle for permutation of slater overlap matrix (slater CI vectors will remain same, slater basis is permuted)
 	REAL screeningthr=0,
-	int *activerange=NULL,
+	NRMat<int> *activerange=NULL,
 	int inactive=0, //for performance improving precompute a constant part of the determinants 
 	NRMat<int> *screening_mask = NULL
 	) 
@@ -431,7 +436,8 @@ lexindex sl=(lexindex)brasl.nrows();
 
 if(activerange)
 	{
-	if(activerange[0]<=0||activerange[1]<=0||activerange[0]>mo||activerange[1]>mo) laerror("illegal active orbital range specified");
+	if((*activerange)(0,0)<=0||(*activerange)(0,1)<=0||(*activerange)(1,0)<=0||(*activerange)(1,1)<=0||
+		(*activerange)(0,0)>mo||(*activerange)(0,1)>mo||(*activerange)(1,0)>mo||(*activerange)(1,1)>mo) laerror("illegal active orbital range specified");
 	}
 
 //consistency checks
@@ -636,8 +642,9 @@ if(make_excitlist)
 		{
 		for(int e=0; e<nelec; ++e) 
 			{
-			int imo=abs(slaters[i][e]);
-			if(imo>=activerange[0] && imo<=activerange[1]) ++n_act_elec[i];
+			int imo=slaters[i][e];
+			if(imo>0 && imo>=(*activerange)(0,0) && imo<=(*activerange)(0,1)
+				|| imo<0 && imo>=(*activerange)(1,0) && imo<=(*activerange)(1,1)) ++n_act_elec[i];
 			}
 		}
 	for(lexindex i=0; i<sl; ++i) //prepare the list for each slater det.
@@ -649,8 +656,8 @@ if(make_excitlist)
 		//not to degrade performance it is also handeled via notocc_i flags
 		if(activerange) 
 			{
-			for(int o=activerange[0]; o<=activerange[1]; ++o) 
-				notocc_i[mo+ncore+o]=notocc_i[mo+ncore-o]=0;
+			for(int o=(*activerange)(0,0); o<=(*activerange)(0,1); ++o) notocc_i[mo+ncore+o]=0;
+			for(int o=(*activerange)(1,0); o<=(*activerange)(1,1); ++o) notocc_i[mo+ncore+o]=0;
 			}
 		//
 		allowedlist[0]=i;
@@ -818,7 +825,7 @@ NRMat<REAL> CIoverlap(
 	const bool inverselex=false,
 	const int slaterorder=1,
 	REAL screeningthr=0,
-	int *activerange=NULL,
+	NRMat<int> *activerange=NULL,
 	int inactive=0,
 	NRMat<int> *screening_mask = NULL
 	) 
@@ -850,7 +857,7 @@ return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfil
 
 
 
-NRMat<REAL> docigugaoverlap(REAL screeningthr, int excitrank, int *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
+NRMat<REAL> docigugaoverlap(REAL screeningthr, int excitrank, NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -897,7 +904,7 @@ return SCI;
 
 
 
-NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,int *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
+NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 
 //NOTE: ncore are only such core orbitals which are not included in slaterfile
@@ -988,8 +995,16 @@ cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
 
+bool uhf=0;
+if(argc>1  && !strcmp(argv[1],"-U"))
+        {
+	uhf=1;
+        argc -=1; argv+=1;
+        }
+
+
 char *screening_mask_file=NULL;
-if(argc>1  && !strcmp(argv[1],"-s"))
+if(argc>2  && !strcmp(argv[1],"-s"))
         {
 	screening_mask_file=strdup(argv[2]);
 	argc -=2; argv+=2;
@@ -1044,14 +1059,27 @@ if(argc>2 && !strcmp(argv[1],"-i"))
         argc -=2; argv+=2;
         }
 
-int *activerange=NULL;
+NRMat<int> *activerange=NULL;
 
-if(argc>3 && !strcmp(argv[1],"-A"))
+if(argc>(uhf?5:3) && !strcmp(argv[1],"-A"))
         {
-	activerange= new int(2);
-        sscanf(argv[2],"%d",activerange);
-        sscanf(argv[3],"%d",activerange+1);
-        argc -=3; argv+=3;
+	activerange = new NRMat<int>(2,2);
+	if(uhf)
+		{
+		sscanf(argv[2],"%d",&(*activerange)(0,0));
+                sscanf(argv[3],"%d",&(*activerange)(0,1));
+		sscanf(argv[2],"%d",&(*activerange)(1,0));
+                sscanf(argv[3],"%d",&(*activerange)(1,1));
+		argc -=5; argv+=5;
+		}
+	else
+		{
+        	sscanf(argv[2],"%d",&(*activerange)(0,0));
+        	sscanf(argv[3],"%d",&(*activerange)(0,1));
+		(*activerange)(1,0)= -(*activerange)(0,1);
+		(*activerange)(1,1)= -(*activerange)(0,0);
+        	argc -=3; argv+=3;
+		}
         }
 
 
