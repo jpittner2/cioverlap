@@ -65,7 +65,7 @@ struct twooverlaps
 	};
 
 template<class MAT, class INDEX>
-const twooverlaps<MAT>  slatersubmatrices(const MAT a, const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
+const twooverlaps<MAT>  slatersubmatrices(const MAT (&a)[2], const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
 {
 twooverlaps<MAT> r;
 
@@ -96,8 +96,8 @@ for(int j=0; j<nelec; ++j)
 for(int i=0; i<ncore; ++i)
         for(int j=0; j<ncore; ++j)
                 {
-                r.alpha(i,j) = a(i,j);
-                r.beta(i,j) = a(i,j);
+                r.alpha(i,j) = a[0](i,j);
+                r.beta(i,j) = a[1](i,j);
                 }
 
 //core-active and active-core
@@ -111,19 +111,19 @@ for(int i=0; i<ncore; ++i)
 		{
 		if(inversedorbitals)
                         {
-                        if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,nactive-abs(cols[j])+ncoreshift);
-                        else          r.alpha(i,ncore+ jac++) = a(i,nactive-abs(cols[j])+ncoreshift);
+                        if(cols[j]<0) r.beta(i,ncore+ jbc++) = a[1](i,nactive-abs(cols[j])+ncoreshift);
+                        else          r.alpha(i,ncore+ jac++) = a[0](i,nactive-abs(cols[j])+ncoreshift);
 
-                        if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(nactive-abs(rows[j])+ncoreshift,i);
-                        else          r.alpha(ncore+ jar++,i) = a(nactive-abs(rows[j])+ncoreshift,i);
+                        if(rows[j]<0) r.beta(ncore+ jbr++,i) = a[1](nactive-abs(rows[j])+ncoreshift,i);
+                        else          r.alpha(ncore+ jar++,i) = a[0](nactive-abs(rows[j])+ncoreshift,i);
                         }
                 else
                         {
-			if(cols[j]<0) r.beta(i,ncore+ jbc++) = a(i,abs(cols[j])+ncoreshift-1); 
-			else	      r.alpha(i,ncore+ jac++) = a(i,abs(cols[j])+ncoreshift-1); 
+			if(cols[j]<0) r.beta(i,ncore+ jbc++) = a[1](i,abs(cols[j])+ncoreshift-1); 
+			else	      r.alpha(i,ncore+ jac++) = a[0](i,abs(cols[j])+ncoreshift-1); 
 
-			if(rows[j]<0) r.beta(ncore+ jbr++,i) = a(abs(rows[j])+ncoreshift-1,i);
-			else	      r.alpha(ncore+ jar++,i) = a(abs(rows[j])+ncoreshift-1,i);
+			if(rows[j]<0) r.beta(ncore+ jbr++,i) = a[1](abs(rows[j])+ncoreshift-1,i);
+			else	      r.alpha(ncore+ jar++,i) = a[0](abs(rows[j])+ncoreshift-1,i);
                         }
 		
 		}
@@ -140,8 +140,8 @@ for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
                 {
 		cout <<"here2\n";
-                if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
-                if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
+                if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a[1](nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
+                if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a[0](nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
                 if(cols[j]<0) ++jb; else ++ja;
                 }
         if(rows[i]<0) ++ib; else ++ia;
@@ -156,8 +156,8 @@ for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
 		{
 		
-		if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a(abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
-		if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a(abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
+		if(rows[i]<0 && cols[j]<0) r.beta(ncore+ib,ncore+jb) = a[1](abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
+		if(rows[i]>0 && cols[j]>0) r.alpha(ncore+ia,ncore+ja) = a[0](abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
 		if(cols[j]<0) ++jb; else ++ja;
 		}
 	if(rows[i]<0) ++ib; else ++ia;
@@ -170,8 +170,10 @@ return r;
 
 #ifdef oldversion
 template<class MAT, class INDEX>
-const NRMat<typename LA_traits<MAT>::elementtype> slatersubmatrix(const MAT a, const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
+const NRMat<typename LA_traits<MAT>::elementtype> slatersubmatrix(const MAT (&a)[2], const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
 {
+const int ncoreshift=0; //even with frozen core, the numbering of MOs is NOT shifted
+
 int ncore2=2*ncore;
 NRMat<typename LA_traits<MAT>::elementtype> r(nelec+ncore2,nelec+ncore2);
 
@@ -179,7 +181,7 @@ NRMat<typename LA_traits<MAT>::elementtype> r(nelec+ncore2,nelec+ncore2);
 for(int i=0; i<ncore2; ++i)
 	for(int j=0; j<ncore2; ++j)
 		{
-		r(i,j) = (i^j)&1 ? 0 : a(i/2,j/2);
+		r(i,j) = (i^j)&1 ? 0 : a[i&1](i/2,j/2);
 		}
 
 //core-active and active-core
@@ -189,13 +191,13 @@ for(int i=0; i<ncore2; ++i)
 		int si= i&1? -1:1;
 		if(inversedorbitals)
 			{
-			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a(i/2,nactive-abs(cols[j])+ncoreshift);
-                        r(ncore2+j,i) = si*rows[j]<0 ? 0. : a(nactive-abs(rows[j])+ncoreshift,i/2);
+			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a[i&1](i/2,nactive-abs(cols[j])+ncoreshift);
+                        r(ncore2+j,i) = si*rows[j]<0 ? 0. : a[i&1](nactive-abs(rows[j])+ncoreshift,i/2);
 			}
 		else
 			{
-			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a(i/2,abs(cols[j])+ncoreshift-1);
-			r(ncore2+j,i) = si*rows[j]<0 ? 0. : a(abs(rows[j])+ncoreshift-1,i/2);
+			r(i,ncore2+j) = si*cols[j]<0 ? 0. : a[i&1](i/2,abs(cols[j])+ncoreshift-1);
+			r(ncore2+j,i) = si*rows[j]<0 ? 0. : a[i&1](abs(rows[j])+ncoreshift-1,i/2);
 			}
 		}
 
@@ -203,11 +205,11 @@ for(int i=0; i<ncore2; ++i)
 if(inversedorbitals)
 for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
-                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
+                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a[rows[i]<0?1:0](nactive-abs(rows[i])+ncoreshift,nactive-abs(cols[j])+ncoreshift);
 else
 for(int i=0; i<nelec; ++i)
         for(int j=0; j<nelec; ++j)
-                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a(abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
+                r(ncore2+i,ncore2+j) = rows[i]*cols[j]<0?0.:a[rows[i]<0?1:0](abs(rows[i])+ncoreshift-1,abs(cols[j])+ncoreshift-1);
 return r;
 }
 #endif
@@ -292,9 +294,9 @@ return d;
 
 
 void perform_overlap(lexindex i, lexindex j, unsigned long *skipcount,
-	bool needpermute,int nelec,const slaterbasis &slaters, const NRVec<int> &bra2ketperm,
+	bool (&needpermute)[2],int nelec,const slaterbasis &slaters, const NRVec<int> (&bra2ketperm)[2],
 	bool permuteslvectors, const NRVec<SPMatindex> &slperm,REAL screeningthr, 
-	const NRMat<REAL> &brasl,const NRMat<REAL> &ketsl,const NRMat<REAL> &Smo,int ncore,int mo,
+	const NRMat<REAL> &brasl,const NRMat<REAL> &ketsl,const NRMat<REAL> (&Smo)[2],int ncore,int mo,
 	bool inversedorbitals,unsigned long *computedcount,SparseMat<REAL> &Ssl, int inactive,
 	NRMat<int> *screening_mask)
 {
@@ -310,7 +312,7 @@ if(screening_mask)
 				for(int e=0; e<nelec; ++e) 
 					{
 					spinorbindex ee=slaters(j,e);
-					permuted[e]=bra2ketperm[abs(ee)];
+					permuted[e]=bra2ketperm[ee<0?1:0][abs(ee)];
 					if(ee<0) permuted[e]= -permuted[e];
 					if(permuted[e]!=ee) waspermuted=true;
 					}
@@ -405,11 +407,12 @@ Ssl.add(itrue,ktrue,dd);
 //all paths go to this routine
 
 NRMat<REAL> CIoverlap_slater(
+	bool uhf,
 	const NRMat<REAL> &brasl, //slaterCIsize x n
 	const NRMat<REAL> &ketsl, //slaterCIsize x m
 	const NRMat<REAL> &Sraw, //2*AO x 2*AO (generated by artificial doubled geometry input)
-	const NRMat<REAL> &braLCAO, //AO x MO
-	const NRMat<REAL> &ketLCAO, //AO x MO
+	const NRMat<REAL> (&braLCAO)[2], //AO x MO
+        const NRMat<REAL> (&ketLCAO)[2], //AO x MO
 	int slaterfile, //file descriptor for slater basis 
 	int excitlistfile, //file descriptor for list of not neglected excitations
         const int nelec,
@@ -428,9 +431,13 @@ NRMat<REAL> CIoverlap_slater(
 	NRMat<int> *screening_mask = NULL
 	) 
 {
+
 int motot=mo+ncore+ndiscarded;
 cout <<"Number of frozen+active+discarded MOs = "<<motot<<endl;
-int ao=braLCAO.nrows();
+int ao=braLCAO[0].nrows();
+if(ao!= braLCAO[1].nrows() || ao!= ketLCAO[0].nrows() ||  ao!= ketLCAO[1].nrows()) laerror("inconsistent row dimension of LCAO matrices");
+if(braLCAO[0].ncols() != braLCAO[1].ncols() || braLCAO[0].ncols() != ketLCAO[0].ncols() ||  braLCAO[0].ncols() != ketLCAO[1].ncols() ) laerror("inconsistent column dimension of LCAO matrices");
+
 lexindex sl=(lexindex)brasl.nrows();
 
 
@@ -441,64 +448,89 @@ if(activerange)
 	}
 
 //consistency checks
-if(ao!=ketLCAO.nrows()
+if(ao!=ketLCAO[0].nrows()
+|| ao!=ketLCAO[1].nrows()
+|| ao!=braLCAO[0].nrows()
+|| ao!=braLCAO[1].nrows()
 || 2*ao!=Sraw.nrows()
-|| motot!=braLCAO.ncols()
-|| motot!=ketLCAO.ncols()
+|| motot!=braLCAO[0].ncols()
+|| motot!=ketLCAO[0].ncols()
+|| motot!=braLCAO[1].ncols()
+|| motot!=ketLCAO[1].ncols()
 || sl!=(lexindex)ketsl.nrows()
   ) 
 	{
-	cout <<"ao " <<ao <<" ketLCAO.nrows() "<<ketLCAO.nrows()<<endl;
+	cout <<"ao " <<ao <<" ketLCAO[0].nrows() "<<ketLCAO[0].nrows()<< endl;
+	cout <<"ao " <<ao <<" ketLCAO[1].nrows() "<<ketLCAO[1].nrows()<< endl;
+	cout <<"ao " <<ao <<" braLCAO[0].nrows() "<<braLCAO[0].nrows()<< endl;
+	cout <<"ao " <<ao <<" braLCAO[1].nrows() "<<braLCAO[1].nrows()<< endl;
 	cout <<"2*ao "<<2*ao<<" Sraw.nrows() "<<Sraw.nrows()<<endl;
-	cout <<"motot "<<motot<<" braLCAO.ncols() "<<braLCAO.ncols()<<" ketLCAO.ncols() "<<ketLCAO.ncols()<<endl;
+	cout <<"motot "<<motot<<" braLCAO[0].ncols() "<<braLCAO[0].ncols()<<" ketLCAO[0].ncols() "<<ketLCAO[0].ncols()<<endl;
+	cout <<"motot "<<motot<<" braLCAO[1].ncols() "<<braLCAO[1].ncols()<<" ketLCAO[1].ncols() "<<ketLCAO[1].ncols()<<endl;
 	cout <<"sl "<<sl<<" ketsl.nrows() "<<ketsl.nrows()<<endl;
 	laerror("inconsistent dimensions in CIoverlap");
 	}
 
 //calculate one-particle overlaps in the MO basis
-NRMat<REAL> Smo(motot,motot);
+NRMat<REAL> Smo[2];
+Smo[0].resize(motot,motot);
+Smo[1].resize(motot,motot);
 {
 NRMat<REAL> Sao12=Sraw.submatrix(0,ao-1,ao,2*ao-1);
 cout <<"test Sao12\n"<<Sao12;
-NRMat<REAL> tmp(ao,motot);
-tmp=Sao12*ketLCAO;
-Smo.gemm(0.,braLCAO,'t',tmp,'n',1.); 
+NRMat<REAL> tmp;
+for(int spin=0; spin<2; ++spin)
+	{
+	tmp=Sao12*ketLCAO[spin];
+	Smo[spin].gemm(0.,braLCAO[spin],'t',tmp,'n',1.); 
+	}
 }
 
 /* for test symmetrize Smo and test symmetry of Ssl
-Smo= (Smo+Smo.transpose())*.5;
+Smo[0]= (Smo[0]+Smo[0].transpose())*.5;
+Smo[1]= (Smo[1]+Smo[1].transpose())*.5;
 */
+
+for(int spin=0; spin<2; ++spin) cout <<"test Smo["<<spin<<"]\n"<<Smo[spin];
 
 //#define UNIT_SMO
 #ifdef UNIT_SMO
-			//try to put here a fake diagonal Smo 
+//try to put here a fake diagonal Smo 
+for(int spin=0; spin<2; ++spin)
 			{
-			for(int kk=0; kk<Smo.nrows(); ++kk)
-				for(int ll=0; ll<Smo.ncols(); ++ll)
+			for(int kk=0; kk<Smo[spin].nrows(); ++kk)
+				for(int ll=0; ll<Smo[spin].ncols(); ++ll)
 					{							
-					if(kk!=ll) Smo(kk,ll)=0; else
+					if(kk!=ll) Smo[spin](kk,ll)=0; else
 						{
-						if(Smo(kk,ll)<0) Smo(kk,ll)= -1; else Smo(kk,ll)=1;
+						if(Smo[spin](kk,ll)<0) Smo[spin](kk,ll)= -1; else Smo[spin](kk,ll)=1;
 						}
 					}
 			}
-			cout <<"Adjusted Smo\n"<<Smo;
+			cout <<"Adjusted Smo["<<spin<<"]\n"<<Smo[spin];
 #endif
-cout <<"test Smo\n"<<Smo;
+
 
 //find out largest overlap mapping between bra and ket MOs for later need
 //this should preferably be based not on Smo but on overlap of Loewdin-normalized LCAO at the two geometries
 //thus it will yield identity for rotated-translated molecule
-bool needpermute=false;
-NRVec<int> bra2ket(motot);
+bool needpermute[2];
+needpermute[0]=false;
+needpermute[1]=false;
+NRVec<int> bra2ketperm[2];
+NRVec<int> bra2ket[2];
+bra2ket[0].resize(motot);
+bra2ket[1].resize(motot);
 {
 NRMat<REAL> Sao11=realsqrt(Sraw.submatrix(0,ao-1,0,ao-1));
 NRMat<REAL> Sao22=realsqrt(Sraw.submatrix(ao,2*ao-1,ao,2*ao-1));
-NRMat<REAL> braL = Sao11 *braLCAO;
-NRMat<REAL> ketL = Sao22 * ketLCAO;
+for(int spin=0; spin<2; ++spin)
+{
+NRMat<REAL> braL = Sao11 * braLCAO[spin];
+NRMat<REAL> ketL = Sao22 * ketLCAO[spin];
 NRMat<REAL> Sloewdin(motot,motot);
 Sloewdin.gemm(0.,braL,'t',ketL,'n',1.);
-cout <<"test Sloewdin\n"<<Sloewdin;
+cout <<"test Sloewdin["<<spin<<"]\n"<<Sloewdin;
 
 NRVec<int> counts(motot);
 NRVec<int> mophase(motot);
@@ -529,41 +561,44 @@ for(int i=0; i<motot; ++i)
 	else counts[jmax]++;
 	}
 
-cout <<"test bra2ket, counts, mophase\n"<<bra2ket<<counts<<mophase;
+cout <<"test bra2ket["<<spin<<"], counts, mophase\n"<<bra2ket[spin]<<counts<<mophase;
 for(int i=0; i<motot; ++i) if(counts[i]!=1) 
 	{
 	cout << "cannot determine MO permutation, orbital rotations do not represent simple orbital swaps\n";
-	for(int j=0; j<motot; ++j) bra2ket[j]=j;
+	for(int j=0; j<motot; ++j) bra2ket[spin][j]=j;
 	goto skippermute;
 	}
-}
 
-cout <<"Smo (permuted) diagonal elements\n";
-for(int i=0; i<motot; ++i) cout << i<<" : "<<Smo[i][bra2ket[i]]<<endl;
+cout <<"Smo["<<spin<<"] (permuted) diagonal elements\n";
+for(int i=0; i<motot; ++i) cout << i<<" : "<<Smo[spin](i,bra2ket[spin][i])<<endl;
 
-for(int i=ncore; i<motot-ndiscarded; ++i) if(bra2ket[i]!=i) 
+for(int i=ncore; i<motot-ndiscarded; ++i) if(bra2ket[spin][i]!=i) 
 	{
-	needpermute=true;
-	if(bra2ket[i]<ncore||bra2ket[i]>=motot-ndiscarded) {cout <<"Warning: MO swap outside of active space occured\n";}
+	needpermute[spin]=true;
+	if(bra2ket[spin][i]<ncore||bra2ket[spin][i]>=motot-ndiscarded) {cout <<"Warning: MO swap outside of active space occured for spin "<<spin<<"\n";}
 	}
 
 skippermute:
 
 //adjust the bra2ket permutation to the CI-active orbitals
-NRVec<int> bra2ketperm(mo+1); //index from 1 over active
+bra2ketperm[spin].resize(mo+1); //index from 1 over active
 	{
-	bra2ketperm[0]= -1; //dummy
+	bra2ketperm[spin][0]= -1; //dummy
 	if(inversedorbitals) for(int i=0; i<mo; ++i) 
 			{
-			bra2ketperm[i+1]=mo-(bra2ket[ncore+mo-i-1]-ncore); 
+			bra2ketperm[spin][i+1]=mo-(bra2ket[spin][ncore+mo-i-1]-ncore); 
 			}
-	else for(int i=0; i<mo; ++i) bra2ketperm[i+1]=bra2ket[ncore+i]-ncore+1;
+	else for(int i=0; i<mo; ++i) bra2ketperm[spin][i+1]=bra2ket[spin][ncore+i]-ncore+1;
 	}
-cout <<"bra2ketperm "<<bra2ketperm<<endl;
-cout <<"needpermute "<<needpermute<<endl;
+cout <<"bra2ketperm["<<spin<<"] "<<bra2ketperm[spin]<<endl;
+cout <<"needpermute["<<spin<<"] "<<needpermute[spin]<<endl;
+
+}//spin
+}//local scope
 
 cout <<"application of the permutation has been switched off, since typically the determinants from permuted orbitals are outside of the CI space anyway\n";
-needpermute=false;
+needpermute[0]=false;
+needpermute[1]=false;
 
 //read the slater basis into memory
 cout << "Slater basis dimensions are "<<sl<<" "<<nelec<<endl;
@@ -613,6 +648,7 @@ int r = read(slaterfile,&dummy,1);
 if (r>0) laerror("slaterfile is larger than expected, check the number of electrons in cioverlap input");
 if (r<0) laerror("unexpected error when testing slaterfile eof");
 }
+
 //check for illegal content (orbital number 0)
 if(slaters.checkzero()) laerror("malformed slaterfile encountered, perhaps cipc was compiled without --assume byterecl");
 #ifdef DEBUG
@@ -807,11 +843,12 @@ return r;
 
 
 NRMat<REAL> CIoverlap(
+	bool uhf,
 	const NRMat<REAL> &bras, //CIsize x n
 	const NRMat<REAL> &kets, //CIsize x m
 	const NRMat<REAL> &Sraw, //2*AO x 2*AO (generated by artificial doubled geometry input)
-	const NRMat<REAL> &braLCAO, //AO x MO
-	const NRMat<REAL> &ketLCAO, //AO x MO
+	const NRMat<REAL> (&braLCAO)[2], //AO x MO
+	const NRMat<REAL> (&ketLCAO)[2], //AO x MO
 	const drt &d,
 	int slaterfile, //file descriptor for slater basis 
 	int citrfile, //file descriptor for CItrafo matrix
@@ -852,12 +889,12 @@ brasl=citrafo*bras;
 ketsl=citrafo*kets;
 citrafo.resize(0,0); //free memory
 
-return CIoverlap_slater(brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,screeningthr,activerange,inactive,screening_mask);
+return CIoverlap_slater(uhf,brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,screeningthr,activerange,inactive,screening_mask);
 }
 
 
 
-NRMat<REAL> docigugaoverlap(REAL screeningthr, int excitrank, NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
+NRMat<REAL> docigugaoverlap(bool uhf, REAL screeningthr, int excitrank, NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -868,9 +905,9 @@ int n=g.nrows();
 drt mydrt(paldus[n]);
 cout <<mydrt;
 
-int nbas,ncore,ndisc;
+int nbas,ncore,ndisc; //this is assumed same in alpha and beta
 cin >>nbas >>ncore >>ndisc;
-if(nbas!=n) laerror("inconsisten CIoverlap input");
+if(nbas!=n) laerror("inconsistent CIoverlap input");
 
 int slaterfile=open("slaterfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
 int citrfile=open("citrfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(citrfile<0) {perror("cannot open");laerror("IO error");}
@@ -887,12 +924,16 @@ close(f);
 
 NRMat<int> *screening_mask = read_screening_mask(screening_mask_file,bras.ncols(), kets.ncols());
 
-NRMat<REAL> Sraw;
+NRMat<REAL> Sraw; //this is in AO basis 
 cin >>Sraw;
-NRMat<REAL> braLCAO,ketLCAO;
-cin >> braLCAO>>ketLCAO;
 
-NRMat<REAL> SCI = CIoverlap( bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr,activerange,inactive,screening_mask);
+NRMat<REAL> braLCAO[2],ketLCAO[2];
+cin >> braLCAO[0];
+if(uhf) cin >> braLCAO[1]; else  braLCAO[1] = braLCAO[0];
+cin >> ketLCAO[0];
+if(uhf) cin >> ketLCAO[1]; else ketLCAO[1] = ketLCAO[0];
+
+NRMat<REAL> SCI = CIoverlap(uhf, bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr,activerange,inactive,screening_mask);
 
 close(slaterfile);
 close(excitlistfile);
@@ -904,7 +945,7 @@ return SCI;
 
 
 
-NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
+NRMat<REAL> docislateroverlap(bool uhf, REAL screeningthr, int excitrank,NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL)
 {
 
 //NOTE: ncore are only such core orbitals which are not included in slaterfile
@@ -914,7 +955,7 @@ NRMat<REAL> docislateroverlap(REAL screeningthr, int excitrank,NRMat<int> *activ
 //NOTE: nelec should NOT include the 2*ncore frozen electrons
 //
 int nbas,ncore,ndisc,nactive,nelec;
-cin >>nbas >>ncore >>ndisc >>nelec;
+cin >>nbas >>ncore >>ndisc >>nelec; //NOTE: nelec here does not have to distinguish alpha and beta
 nactive=nbas-ncore-ndisc;
 cout << "Number of frozen core orbitals (not in slaterfile) = "<<ncore<<endl;
 cout << "Number of discarded virtual orbitals = "<<ndisc<<endl;
@@ -960,8 +1001,13 @@ cout << bras.transpose() * kets;
 
 NRMat<REAL> Sraw;
 cin >>Sraw;
-NRMat<REAL> braLCAO,ketLCAO;
-cin >> braLCAO>>ketLCAO;
+
+NRMat<REAL> braLCAO[2],ketLCAO[2];
+cin >> braLCAO[0];
+if(uhf) cin >> braLCAO[1]; else  braLCAO[1] = braLCAO[0];
+cin >> ketLCAO[0];
+if(uhf) cin >> ketLCAO[1]; else ketLCAO[1] = ketLCAO[0];
+
 
 bool make_excitlist=true;
 {
@@ -971,7 +1017,7 @@ if(buf.st_size>0) make_excitlist=false;
 }
 
 
-NRMat<REAL> SCI = CIoverlap_slater( bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,false /*we do not need lexical order now*/,slaterpermfile,screeningthr,activerange,inactive,screening_mask);
+NRMat<REAL> SCI = CIoverlap_slater(uhf, bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,false /*we do not need lexical order now*/,slaterpermfile,screeningthr,activerange,inactive,screening_mask);
 
 close(slaterfile);
 close(slaterpermfile);
@@ -1090,8 +1136,8 @@ cout << "Screening threshold = "<<screeningthr<<endl;
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
 NRMat<REAL> SCI;
 
-if(type) SCI = docigugaoverlap(screeningthr,excitrank,activerange,inactive,screening_mask_file);
-else SCI = docislateroverlap(screeningthr,excitrank,activerange,inactive,screening_mask_file);
+if(type) SCI = docigugaoverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file);
+else SCI = docislateroverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file);
 
 
 
