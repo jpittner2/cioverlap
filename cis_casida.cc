@@ -56,19 +56,21 @@ if(inactive_occ || inactive_virt) orthonormalize=true; //dropping slightly destr
 cout <<"Using casida factors ? "<<do_casida<<endl;
 cout <<"Performing reorthonormalization ? "<<orthonormalize<<endl;
 
-NRVec<REAL> energies, orbener[2];
+NRVec<REAL> energies;
+const NRVec<REAL> orbener[2];
 
-cin >>orbener[0];
-if(uhf) cin >>orbener[1]; else orbener[1] = orbener[0];
+cin >> *(const_cast<NRVec<REAL> * > (orbener+0));
+if(uhf) cin >> *(const_cast<NRVec<REAL> * > (orbener+1)); 
+else *(const_cast<NRVec<REAL> * > (orbener+1)) = orbener[0];
 
 cin >> energies; int nstate=energies.size();
 
-NRMat<NRMat<REAL> > tddft_coefs(nstate,2);
+NRMat<const NRMat<REAL> > tddft_coefs(nstate,2);
 for(int i=0; i<nstate-1; ++i) 
 	{
-	cin >>tddft_coefs(i,0);
-	if(uhf) cin >>tddft_coefs(i,1);
-	else {tddft_coefs(i,1) = tddft_coefs(i,0);}
+	cin >> *(const_cast<NRMat<REAL> * > (&tddft_coefs(i,0)) );
+	if(uhf) cin >> *(const_cast<NRMat<REAL> * > (&tddft_coefs(i,1)) );
+	else {*(const_cast<NRMat<REAL> * > (&tddft_coefs(i,1)) ) = tddft_coefs(i,0);}
 	}
 
 int nocc_eff[2];  nocc_eff[0]= nocc[0]-inactive_occ; nocc_eff[1]= nocc[1]-inactive_occ;
@@ -146,7 +148,7 @@ for(int i=0; i<nstate-1; ++i)
 
 	//check whether the neglect of inactive orbitals was adequate
 	REAL tmp, sumsqr=0.;
-        for(int spin=0; spin<uhf?2:1; ++spin)
+        for(int spin=0; spin<(uhf?2:1); ++spin)
 	    for(int iocc=0; iocc<inactive_occ; ++iocc)
 		for(int ivirt=0; ivirt<nvirt[spin]; ++ivirt)
 			{
@@ -156,7 +158,7 @@ for(int i=0; i<nstate-1; ++i)
 	cout <<"Exc. state "<<i+1<<" sum of squares of frozen core TDDFT coefficients = "<<sumsqr<<endl;
 
 	sumsqr=0.;
-        for(int spin=0; spin<uhf?2:1; ++spin)
+        for(int spin=0; spin<(uhf?2:1); ++spin)
 	    for(int iocc=0; iocc<nocc[spin]; ++iocc)
                 for(int ivirt=nvirt_eff[spin]; ivirt<nvirt[spin]; ++ivirt)
 			{
