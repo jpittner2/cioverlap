@@ -550,7 +550,7 @@ for(int i=0; i<motot; ++i)
 			smax=abs(Sloewdin(i,j));
 			pmax = Sloewdin(i,j)>0. ?1 : -1;
 			}
-	bra2ket[i]=jmax;
+	bra2ket[spin][i]=jmax;
 	mophase[i] = pmax;
 	if(counts[jmax] && jmaxforbid== -1) //this already had a big overlap and we were not in the second search already
 		{
