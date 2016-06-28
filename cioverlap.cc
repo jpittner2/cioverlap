@@ -51,6 +51,8 @@
 #include "qsort.h"
 
 #undef DEBUG
+#undef DEBUG2
+#undef DEBUG3
 
 #include <cstdlib>
 #include <cmath>
@@ -168,7 +170,7 @@ return r;
 }
 	
 
-#ifdef oldversion
+#if defined(oldversion) || defined(DEBUG3)
 template<class MAT, class INDEX>
 const NRMat<typename LA_traits<MAT>::elementtype> slatersubmatrix(const MAT (&a)[2], const int nelec, const INDEX rows, const INDEX cols, const int ncore, const int nactive, const bool inversedorbitals)
 {
@@ -305,7 +307,7 @@ if(screening_mask)
 	if((*screening_mask).nrows() != brasl.ncols() || (*screening_mask).ncols() != ketsl.ncols()) laerror("error in screening_mask dimensions");
 	}
 			lexindex k;
-			if(needpermute) //only general need in principle
+			if(needpermute[0]||needpermute[1]) //only general need in principle
 				{
 				bool waspermuted=false;
 				slaterdet permuted(nelec);
@@ -370,13 +372,30 @@ if(screening_mask)
 NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 REAL dd=determinant_destroy(overlaps);
 #else
+#ifdef DEBUG3
+NRMat<REAL> overlaps=slatersubmatrix(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
+#ifdef DEBUG2
+if(i==0 && k==13)
+{
+cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
+cout <<"Overlap submatrix original algorithm " <<overlaps<<endl;
+}
+#endif
+REAL ddorig=determinant_destroy(overlaps);
+cout <<"original_result = "<<ddorig<<endl;
+#endif
+
+
 twooverlaps<NRMat<REAL> > overlaps2 = slatersubmatrices(Smo,nelec,slaters[i],slaters[k],ncore,mo,inversedorbitals);
 
-#ifdef DEBUG
+#ifdef DEBUG2
+if(i==0 && k==13)
+{
 cout <<"Ssl "<<i<<" "<<k<<" (j="<<j<<") : " <<itrue<<" "<<ktrue<<" = "<<endl;
 cout <<"i= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[i][ii]<<" "; cout <<endl;
 cout <<"k= ";for(int ii=0;ii<nelec;++ii) cout <<slaters[k][ii]<<" "; cout <<endl;
 cout <<"Overlap submatrices alpha, beta:\n"<<overlaps2.alpha<<endl<<overlaps2.beta<<endl;
+}
 #endif
 REAL da,db;
 if(inactive>1) //simplified computation from a precomputed intermediate for efficiency
@@ -394,7 +413,11 @@ else //full determinant computation
 
 REAL dd=da*db; if((overlaps2.rowparity+overlaps2.colparity)&1) dd= -dd;
 #ifdef DEBUG
-cout <<"result = "<<dd<<endl;
+cout <<"da db rowparity colparity = "<<da<<" "<<db<<" "<<overlaps2.rowparity<<" "<<overlaps2.colparity<<endl;
+cout <<"full_result = "<<dd<<endl;
+#ifdef DEBUG3
+if(fabs(ddorig-dd) > 1e-13) cout <<"INTERNAL ERROR\n";
+#endif
 #endif
 #endif //oldversion
 ++ *computedcount;
@@ -756,6 +779,9 @@ cout<<"Done 0%\n"; cout.flush();
 int percent=0;
 for(lexindex i=0; i<sl; ++i)
 	{
+#ifdef DEBUG
+cout<< "Processing determinant "<<i<<endl;
+#endif
 	if((i*100)/sl > percent)
 		{
 		percent = (i*100)/sl;
@@ -771,6 +797,9 @@ for(lexindex i=0; i<sl; ++i)
 			{
 			lexindex jjx;
 			jjx = truncation>=0 ? excitlist[jj] : jj;
+#ifdef DEBUG
+cout<< "Processing its peer "<<jj<<" "<<jjx<<endl;
+#endif
 			perform_overlap(i,jjx,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
 			if(i!=jjx) perform_overlap(jjx,i,&skipcount,needpermute,nelec,slaters,bra2ketperm,permuteslvectors,slperm,screeningthr,brasl,ketsl,Smo,ncore,mo,inversedorbitals,&computedcount,Ssl,inactive,screening_mask);
 			}
