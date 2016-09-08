@@ -14,15 +14,12 @@ cis_slatergen_SOURCES = cis_slatergen.cc
 cis_casida_SOURCES = cis_casida.cc
 
 #
-CXXFLAGS += -fno-omit-frame-pointer -O3 -g -fPIC -finline-limit=1000
-CXXFLAGS += -DFORTRAN_
 
-#remove this for production code efficiency
-CXXFLAGS += -DDEBUG
+AM_CXXFLAGS = -g
+AM_CXXFLAGS += $(OPTIMIZEOPT) $(DEBUGOPT) $(MATPTROPT)
+AM_CXXFLAGS += -DFORTRAN_
+AM_CXXFLAGS += $(CBLASOPT) $(CLAPACKOPT)
+AM_CXXFLAGS += $(TRACEBACKOPT)
 
-CXXFLAGS += $(CBLASOPT) $(CLAPACKOPT)
-LDFLAGS += $(CBLASLIB)
-CXXFLAGS += $(TRACEBACKOPT)
-LDFLAGS += $(TRACEBACKLIB)
-
+LIBS += $(FLIBS) $(FCLIBS)  $(TRACEBACKLIB) $(STATICOPT)
 

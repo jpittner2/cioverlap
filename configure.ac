@@ -72,7 +72,7 @@ STATICOPT=""
 AC_ARG_ENABLE([static],[  --enable-static to generate statically linked executables [[default=no]]],
 	[case "${enableval}" in
      no) ;;
-     yes) STATICOPT="-static -ldl -lstdc++ -liberty -lz" ;;
+     yes) STATICOPT="-static -ldl -lstdc++ -lz -lpthread -liberty -z muldefs" ;;
      *) AC_MSG_ERROR([bad value ${enableval} for --enable-static]) ;;
      esac],
  ,)
