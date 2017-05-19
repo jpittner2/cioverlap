@@ -47,12 +47,14 @@
 //in contrast, inactive_occ and inactive_virt are numbers core and virtuals to be dropped at this stage, for which there are 
 //elements in the tddft_coefs to be ignored.
 
-void do_cis_casida(bool uhf, int ncore, int (&nocc)[2], int (&nvirt)[2], bool orthonormalize, bool do_casida, int inactive_occ, int inactive_virt)
+void do_cis_casida(bool uhf, bool spinflip, int ncore, int (&nocc)[2], int (&nvirt)[2], bool orthonormalize, bool do_casida, int inactive_occ, int inactive_virt)
 {
 cout <<"core, occ, virt, freeze, discard "<<ncore<<" "<<nocc[0]<<" "<<nocc[1]<<" "<<nvirt[0]<<" "<<nvirt[1]<<" "<<inactive_occ<<" "<<inactive_virt<<endl;
 
 if(inactive_occ || inactive_virt) orthonormalize=true; //dropping slightly destroys the present orthonormality of tddft response coefficients
 
+if(uhf) cout <<"UHF version\n";
+if(spinflip) cout <<"SPINFLIP version\n";
 cout <<"Using casida factors ? "<<do_casida<<endl;
 cout <<"Performing reorthonormalization ? "<<orthonormalize<<endl;
 
@@ -64,6 +66,7 @@ if(uhf) cin >> *(const_cast<NRVec<REAL> * > (orbener+1));
 else *(const_cast<NRVec<REAL> * > (orbener+1)) = orbener[0];
 
 cin >> energies; int nstate=energies.size();
+if(spinflip) --nstate;
 
 NRMat<const NRMat<REAL> > tddft_coefs(nstate,2);
 for(int i=0; i<nstate-1; ++i) 
@@ -84,7 +87,9 @@ int civec_file=open("casidawf",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(civec_file
 cout <<"cis_casida freezing "<<inactive_occ <<" discarding "<<inactive_virt<<endl;
 
 //create eivecfile header
-int ndets = 1+nocc_eff[0]*nvirt_eff[0]+nocc_eff[1]*nvirt_eff[1];
+int ndets;
+if(spinflip) ndets = nvirt_eff[0]*nocc_eff[1];
+else ndets = 1+nocc_eff[0]*nvirt_eff[0]+nocc_eff[1]*nvirt_eff[1];
 
 int dim[2]={nstate,ndets};
 write(civec_file,dim,2*sizeof(int));
@@ -92,20 +97,23 @@ cout<<"Number of determinants = "<<ndets<<endl;
 
 
 //create the trivial ground state
-REAL zero=0;
-REAL one=1;
-write(civec_file,&one,sizeof(REAL));
-for(int i=0; i<ndets-1; ++i) write(civec_file,&zero,sizeof(REAL));
+if(!spinflip)
+	{
+	REAL zero=0;
+	REAL one=1;
+	write(civec_file,&one,sizeof(REAL));
+	for(int i=0; i<ndets-1; ++i) write(civec_file,&zero,sizeof(REAL));
+	}
 
 
 //create records for excited states
 REAL norm=1./sqrt(2.);
-NRMat<REAL> cis_coefs(nstate-1,ndets);
+NRMat<REAL> cis_coefs((spinflip?nstate:nstate-1),ndets);
 NRSMat<REAL> casidaoverlaps(nstate-1);
 
-for(int i=0; i<nstate-1; ++i)
+for(int i=0; i<nstate-(spinflip?0:1); ++i)
 	{
-	cis_coefs(i,0)=0.; // no ground state det contrib.
+	if(!spinflip) cis_coefs(i,0)=0.; // no ground state det contrib.
 	//optional casida's adjustment of the coefficients
 	if(uhf) //no extra norm factor and new order of dets - first all alpha exc, then all beta exc.
 		{
@@ -122,6 +130,18 @@ for(int i=0; i<nstate-1; ++i)
 					}
 
 		}
+        else if(spinflip)
+	    {
+  	    for(int iocc=0; iocc<nocc_eff[1]; ++iocc)
+		for(int ivirt=0; ivirt<nvirt_eff[0]; ++ivirt)
+			{
+			//here the position is computed explicitly but it should run in ascending order, too
+			cis_coefs(i,iocc*nvirt_eff[0]+ivirt) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) 
+					* (do_casida?
+				sqrt( (orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
+				:1.);
+			}
+	    }
 	else //rhf - keep original order of determinants and use 1/sqrt2 factor
 	    {
   	    for(int iocc=0; iocc<nocc_eff[0]; ++iocc)
@@ -206,7 +226,10 @@ sigtraceback(SIGFPE,1);
 bool orthonormalize=false;
 bool do_casida=false;
 bool uhf=0;
+bool spinflip=0;
 if(argc>1 && !strcmp(argv[1],"-U")) {uhf=1; --argc; ++argv;}
+if(argc>1 && !strcmp(argv[1],"-S")) {spinflip=1; --argc; ++argv;}
+if(uhf&&spinflip) laerror("UHF and SPINFLIP options are incompatible");
 if(argc>1 && !strcmp(argv[1],"-o")) {orthonormalize=true; --argc; ++argv;}
 if(argc>1 && !strcmp(argv[1],"-c")) {do_casida=true; --argc; ++argv;}
 
@@ -235,7 +258,7 @@ cin >>ncore >>nocc[0] >>nvirt[0];
 if(uhf) cin >> nocc[1] >> nvirt[1];
 else {nocc[1]=nocc[0]; nvirt[1]=nvirt[0];}
 
-do_cis_casida(uhf,ncore,nocc,nvirt,orthonormalize,do_casida,inactive_occ,inactive_virt);
+do_cis_casida(uhf,spinflip,ncore,nocc,nvirt,orthonormalize,do_casida,inactive_occ,inactive_virt);
 }
 
 

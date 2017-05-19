@@ -43,9 +43,10 @@
 #include "qsort.h"
 
 
-void do_cis_slater(bool uhf, int ncore0, int (&nocc0)[2], int (&nvirt0)[2], int inactive_occ, int inactive_virt, bool include_occ = 1, bool number_occ = 1)
+void do_cis_slater(bool uhf, bool spinflip, int ncore0, int (&nocc0)[2], int (&nvirt0)[2], int inactive_occ, int inactive_virt, bool include_occ = 1, bool number_occ = 1)
 {
 cout << "Is this UHF run? "<<uhf<<endl;
+cout << "Is this SPINFLIP run? "<<spinflip<<endl;
 cout <<"core occa occb virta virtb freeze disc "<<ncore0<<" "<<nocc0[0]<<" "<<nocc0[1]<<" "<<nvirt0[0]<<" "<<nvirt0[1]<<" "<<inactive_occ<<" "<<inactive_virt<<endl;
 
 int ncore = ncore0+inactive_occ;
@@ -107,7 +108,7 @@ if(nocc[0]!=nocc[1])
 	}
 
 //store the vacuum
-tmp.put(slaterfile,false);	
+if(!spinflip) tmp.put(slaterfile,false);	
 
 //now generate all possible excitations
 
@@ -130,7 +131,19 @@ for(int spin=0; spin<=1; ++spin) //first all alpha, then all beta excitations
 			}
 	}
 }
-else //not uhf ... keep original order of determinants for full backward compatibility
+else if(spinflip)
+{
+for(int iocc=1; iocc<=nocc[1]; ++iocc)
+        for(int ivirt=nocc[0]+1; ivirt<=nocc[0]+nvirt[0]; ++ivirt)
+                {
+		int orig=tmp[2*shiftcore + 2*iocc-1];
+                tmp[2*shiftcore + 2*iocc-1] = ivirt + numcore;
+                tmp.put(slaterfile,false);              //beta to alpha excitation
+                tmp[2*shiftcore + 2*iocc-1] = orig;
+		if(orig != -iocc - numcore) laerror("assertion failed in spinflip excitations");
+                }
+}
+else //rhf ... keep original order of determinants for full backward compatibility
 {
 for(int iocc=1; iocc<=nocc[0]; ++iocc)
 	for(int ivirt=nocc[0]+1; ivirt<=nocc[0]+nvirt[0]; ++ivirt)
@@ -145,7 +158,7 @@ for(int iocc=1; iocc<=nocc[0]; ++iocc)
 		}
 }
 
-cout <<"Number of determinants generated = "<<1+nocc[0]*nvirt[0]+nocc[1]*nvirt[1]<<endl;
+cout <<"Number of determinants generated = "<< (spinflip?nocc[1]*nvirt[0] : 1+nocc[0]*nvirt[0]+nocc[1]*nvirt[1])<<endl;
 
 close(slaterfile);
 }
@@ -164,12 +177,16 @@ bool include_occ=1;
 bool number_occ=1;
 int inactive_occ=0;
 bool uhf=0;
+bool spinflip=0;
 
 if(argc>1 && !strcmp(argv[1],"-U"))
         {
 	uhf=1;
         argc -=1; argv+=1;
         }
+if(argc>1 && !strcmp(argv[1],"-S")) {spinflip=1; --argc; ++argv;}
+
+if(uhf&&spinflip) laerror("UHF and SPINFLIP options are incompatible");
 
 
 if(argc>2 && !strcmp(argv[1],"-i"))
@@ -210,7 +227,7 @@ cin >>ncore >>nocc[0] >>nvirt[0];
 if(uhf) cin >> nocc[1] >> nvirt[1];
 else {nocc[1]=nocc[0]; nvirt[1]=nvirt[0];}
 
-do_cis_slater(uhf,ncore,nocc,nvirt,inactive_occ,inactive_virt,include_occ,number_occ);
+do_cis_slater(uhf,spinflip,ncore,nocc,nvirt,inactive_occ,inactive_virt,include_occ,number_occ);
 }
 
 
