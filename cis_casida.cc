@@ -66,7 +66,7 @@ if(uhf) cin >> *(const_cast<NRVec<REAL> * > (orbener+1));
 else *(const_cast<NRVec<REAL> * > (orbener+1)) = orbener[0];
 
 cin >> energies; int nstate=energies.size();
-if(spinflip) --nstate;
+cout << "Number of states (incl ground) = " <<nstate<<endl;
 
 NRMat<const NRMat<REAL> > tddft_coefs(nstate,2);
 for(int i=0; i<nstate-1; ++i) 
@@ -91,7 +91,7 @@ int ndets;
 if(spinflip) ndets = nvirt_eff[0]*nocc_eff[1];
 else ndets = 1+nocc_eff[0]*nvirt_eff[0]+nocc_eff[1]*nvirt_eff[1];
 
-int dim[2]={nstate,ndets};
+int dim[2]={nstate-(spinflip?1:0),ndets};
 write(civec_file,dim,2*sizeof(int));
 cout<<"Number of determinants = "<<ndets<<endl;
 
@@ -108,10 +108,10 @@ if(!spinflip)
 
 //create records for excited states
 REAL norm=1./sqrt(2.);
-NRMat<REAL> cis_coefs((spinflip?nstate:nstate-1),ndets);
+NRMat<REAL> cis_coefs(nstate-1,ndets);
 NRSMat<REAL> casidaoverlaps(nstate-1);
 
-for(int i=0; i<nstate-(spinflip?0:1); ++i)
+for(int i=0; i<nstate-1; ++i)
 	{
 	if(!spinflip) cis_coefs(i,0)=0.; // no ground state det contrib.
 	//optional casida's adjustment of the coefficients
@@ -135,6 +135,7 @@ for(int i=0; i<nstate-(spinflip?0:1); ++i)
   	    for(int iocc=0; iocc<nocc_eff[1]; ++iocc)
 		for(int ivirt=0; ivirt<nvirt_eff[0]; ++ivirt)
 			{
+			cout <<"test "<<i<<" "<<iocc<<" "<<ivirt<<endl;
 			//here the position is computed explicitly but it should run in ascending order, too
 			cis_coefs(i,iocc*nvirt_eff[0]+ivirt) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) 
 					* (do_casida?
