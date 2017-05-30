@@ -47,7 +47,7 @@
 //in contrast, inactive_occ and inactive_virt are numbers core and virtuals to be dropped at this stage, for which there are 
 //elements in the tddft_coefs to be ignored.
 
-void do_cis_casida(bool uhf, bool spinflip, int ncore, int (&nocc)[2], int (&nvirt)[2], bool orthonormalize, bool do_casida, int inactive_occ, int inactive_virt)
+void do_cis_casida(bool uhf, bool spinflip, int ncore, int (&nocc)[2], int (&nvirt)[2], bool orthonormalize, bool do_casida, bool inverse_casida, bool do_normalize, int inactive_occ, int inactive_virt)
 {
 cout <<"core, occ, virt, freeze, discard "<<ncore<<" "<<nocc[0]<<" "<<nocc[1]<<" "<<nvirt[0]<<" "<<nvirt[1]<<" "<<inactive_occ<<" "<<inactive_virt<<endl;
 
@@ -123,10 +123,10 @@ for(int i=0; i<nstate-1; ++i)
 			for(int iocc=0; iocc<nocc[spin]; ++iocc)
 				for(int ivirt=0; ivirt<nvirt[spin]; ++ivirt)
 					{
-					cis_coefs(i,++ithru) = tddft_coefs(i,spin)(iocc+inactive_occ,ivirt)	
-						*(do_casida?
-						sqrt( (orbener[spin][ivirt+ncore+nocc[spin]] - orbener[spin][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
-						:1.);
+					double casidafactor=1.;
+					if(do_casida) casidafactor= sqrt( (orbener[spin][ivirt+ncore+nocc[spin]] - orbener[spin][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]));
+					if(inverse_casida) casidafactor= sqrt( (energies[i+1] - energies[0]) / (orbener[spin][ivirt+ncore+nocc[spin]] - orbener[spin][iocc+ncore+inactive_occ]));
+					cis_coefs(i,++ithru) = tddft_coefs(i,spin)(iocc+inactive_occ,ivirt)*casidafactor;
 					}
 
 		}
@@ -137,10 +137,10 @@ for(int i=0; i<nstate-1; ++i)
 			{
 			cout <<"test "<<i<<" "<<iocc<<" "<<ivirt<<endl;
 			//here the position is computed explicitly but it should run in ascending order, too
-			cis_coefs(i,iocc*nvirt_eff[0]+ivirt) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) 
-					* (do_casida?
-				sqrt( (orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
-				:1.);
+			double casidafactor=1.;
+			if(do_casida) casidafactor= sqrt( (orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]));
+			if(inverse_casida) casidafactor=  sqrt(  (energies[i+1] - energies[0])/(orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]));
+			cis_coefs(i,iocc*nvirt_eff[0]+ivirt) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) * casidafactor;
 			}
 	    }
 	else //rhf - keep original order of determinants and use 1/sqrt2 factor
@@ -149,16 +149,15 @@ for(int i=0; i<nstate-1; ++i)
 		for(int ivirt=0; ivirt<nvirt_eff[0]; ++ivirt)
 			{
 			//here the position is computed explicitly but it should run in ascending order, too
+			double casidafactor=1.; 
+			if(do_casida) casidafactor= sqrt( (orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]));
+			if(inverse_casida)  casidafactor= sqrt( (energies[i+1] - energies[0]) /  (orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]) );
 			cis_coefs(i,1+2*(iocc*nvirt_eff[0]+ivirt)) = 
-			cis_coefs(i,1+2*(iocc*nvirt_eff[0]+ivirt)+1) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) 
-					* norm * 
-					(do_casida?
-				sqrt( (orbener[0][ivirt+ncore+nocc[0]] - orbener[0][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]))
-				:1.);
+			cis_coefs(i,1+2*(iocc*nvirt_eff[0]+ivirt)+1) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) * casidafactor * norm;
 			}
             }
 	//normalize
-	if(do_casida)
+	if(do_casida||inverse_casida||do_normalize)
 	{
 	REAL s=xdot(cis_coefs.ncols(),cis_coefs[i],1,cis_coefs[i],1);
 	s=1./sqrt(s);
@@ -226,13 +225,17 @@ sigtraceback(SIGFPE,1);
 
 bool orthonormalize=false;
 bool do_casida=false;
+bool inverse_casida=false;
+bool do_normalize=false;
 bool uhf=0;
 bool spinflip=0;
 if(argc>1 && !strcmp(argv[1],"-U")) {uhf=1; --argc; ++argv;}
 if(argc>1 && !strcmp(argv[1],"-S")) {spinflip=1; --argc; ++argv;}
 if(uhf&&spinflip) laerror("UHF and SPINFLIP options are incompatible");
 if(argc>1 && !strcmp(argv[1],"-o")) {orthonormalize=true; --argc; ++argv;}
-if(argc>1 && !strcmp(argv[1],"-c")) {do_casida=true; --argc; ++argv;}
+if(argc>1 && !strcmp(argv[1],"-c")) {do_casida=true; inverse_casida=false; --argc; ++argv;}
+if(argc>1 && !strcmp(argv[1],"-C")) {inverse_casida=true; do_casida=false; --argc; ++argv;}
+if(argc>1 && !strcmp(argv[1],"-n")) {do_normalize=true; --argc; ++argv;}
 
 int inactive_occ=0;
 if(argc>2 && !strcmp(argv[1],"-i"))
@@ -259,7 +262,7 @@ cin >>ncore >>nocc[0] >>nvirt[0];
 if(uhf) cin >> nocc[1] >> nvirt[1];
 else {nocc[1]=nocc[0]; nvirt[1]=nvirt[0];}
 
-do_cis_casida(uhf,spinflip,ncore,nocc,nvirt,orthonormalize,do_casida,inactive_occ,inactive_virt);
+do_cis_casida(uhf,spinflip,ncore,nocc,nvirt,orthonormalize,do_casida,inverse_casida,do_normalize,inactive_occ,inactive_virt);
 }
 
 
