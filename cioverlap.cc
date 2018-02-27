@@ -15,6 +15,7 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+//this code is too slow - cf. JCTC 12.1207,2016 for improvements - mainly precomputing of alpha and beta factors and laplace expansion of last column for CIS w.f.s
 //this program computes overlaps of arbitrary wave functions expressed in Slater determinants or GUGA CSFs
 //UHF version now available
 //NO particular order of determinants is assumed - all dets are listed in Slaterfile and CI coefficients
@@ -50,7 +51,7 @@
 #include "nonclass.h"
 #include "qsort.h"
 
-#undef DEBUG
+#define DEBUG
 #undef DEBUG2
 #undef DEBUG3
 
@@ -251,7 +252,9 @@ for(int i=0; i<inactive; ++i) d *= (*precomp)->submat(i,i);
 (*precomp)->det=d;
 
 cout <<"Pre-eliminated ovelap submatrix\n"<<(*precomp)->submat;
+cout.flush();
 cout <<"Elimination coefficients\n"<<(*precomp)->coeffs;
+cout.flush();
 }
 
 
@@ -979,8 +982,8 @@ NRMat<REAL> docislateroverlap(bool uhf, REAL screeningthr, int excitrank,NRMat<i
 
 //NOTE: ncore are only such core orbitals which are not included in slaterfile
 //NOTE: slaterfile numbering is expected to start from ncore+1
-//NOTE  inactive orbitals by -i option are NOT counted as core here
-//NOTE: discarded orbitals habe to be included so that all dimensions fit
+//NOTE  inactive orbitals by -i option are NOT counted as core here, they are only approximation to make computation faster
+//NOTE: discarded orbitals have to be included so that all dimensions fit
 //NOTE: nelec should NOT include the 2*ncore frozen electrons
 //
 int nbas,ncore,ndisc,nactive,nelec;
@@ -989,6 +992,8 @@ nactive=nbas-ncore-ndisc;
 cout << "Number of frozen core orbitals (not in slaterfile) = "<<ncore<<endl;
 cout << "Number of discarded virtual orbitals = "<<ndisc<<endl;
 cout << "Number of not frozen electrons = " <<nelec<<endl;
+
+if(inactive*2>=nelec) laerror("more inactive doubly occ orbitals than nelec/2");
 
 int slaterfile=open("slaterfile",O_RDWR|O_LARGEFILE,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
 int excitlistfile=open("excitlistfile",O_CREAT|O_LARGEFILE|O_RDWR,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
