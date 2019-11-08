@@ -17,7 +17,35 @@ AC_FC_DUMMY_MAIN(,,)
 AC_SUBST(FLIBS)
 AC_SUBST(FCLIBS)
 
+# Check for Intel MKL first
+#user has to e.g. setenv LDFLAGS "-L/opt/intel/composer_xe_2013_sp1.1.106/mkl/lib/intel64/"
+MKLLIB=""
+mkl_present=1
+AC_CHECK_LIB([mkl_intel_lp64 -lmkl_sequential -lmkl_core -lpthread], [dgemm_], [
+                echo "MKL LIBRARY FOUND"
+        ] , [
+        mkl_present=0
+        ])
+
+AC_CHECK_HEADER(mkl_cblas.h, [echo "MKL INCLUDE FOUND"], [mkl_present=0])
+
+if test $mkl_present == 1
+then
+        MKLLIB="-Wl,--start-group -lmkl_intel_lp64 -lmkl_sequential -lmkl_core -Wl,--end-group -lpthread"
+        AC_SUBST([MKLLIB])
+        CLAPACKOPT=-DNONCLAPACK
+        AC_SUBST([CLAPACKOPT])
+        MKLOPT="-DHAS_MKL"
+        AC_SUBST([MKLOPT])
+else
+        echo "MKL LIBRARY OR HEADER NOT FOUND, will try ATLAS next!"
+fi
+
+
+
 # Checks for libraries in this order
+if test $mkl_present == 0
+then
 AC_CHECK_LIB([atlas], [ATL_zgemv],, [
         echo "ATLAS not found, I hope you are using some other (more) efficient BLAS!"
         ])
@@ -34,8 +62,10 @@ AC_CHECK_LIB([lapack], [dgeev_],, [
         echo ERROR: LAPACK not found! You have to install LAPACK library
         exit
         ])
+fi
+#no mkl
 
-AC_CHECK_LIB([gsl], [gsl_sf_zeta],, [
+AC_CHECK_LIB([gsl -lgslcblas], [gsl_sf_zeta],, [
         echo ERROR: GSL not found! You have to install GNU GSL library
         exit
         ])
@@ -47,8 +77,11 @@ AC_CHECK_LIB([la], [_findme],, [
 
 #optional
 
+if test $mkl_present == 0
+then
 AC_CHECK_LIB([lapack], [clapack_dgesv], , [CLAPACKOPT=-DNONCLAPACK])
 AC_SUBST([CLAPACKOPT])
+fi
 
 #the check for traceback needs bfd to be linked into
 AC_CHECK_LIB([bfd], [bfd_fprintf_vma])
@@ -68,11 +101,15 @@ AC_ARG_ENABLE([optimize],[  --enable-optimize   to compile with optimization [[d
  ,)
 AC_SUBST([OPTIMIZEOPT])
 
+LIBERTY=""
+AC_CHECK_LIB([iberty], [setproctitle], [LIBERTY="-liberty"])
+AC_SUBST([LIBERTY])
+
 STATICOPT=""
 AC_ARG_ENABLE([static],[  --enable-static to generate statically linked executables [[default=no]]],
 	[case "${enableval}" in
      no) ;;
-     yes) STATICOPT="-static -ldl -lstdc++ -lz -lpthread -liberty -z muldefs" ;;
+     yes) STATICOPT="-static -ldl -lstdc++ -lz -lpthread $(LIBERTY) -z muldefs" ;;
      *) AC_MSG_ERROR([bad value ${enableval} for --enable-static]) ;;
      esac],
  ,)
