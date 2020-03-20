@@ -956,20 +956,27 @@ int nbas,ncore,ndisc; //this is assumed same in alpha and beta
 cin >>nbas >>ncore >>ndisc;
 if(nbas!=n) laerror("inconsistent CIoverlap input");
 
-int slaterfile=open("slaterfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
-int citrfile=open("citrfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(citrfile<0) {perror("cannot open");laerror("IO error");}
-int excitlistfile=open("excitlistfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
-
 NRMat<REAL> bras,kets;
 int f;
+
+int slaterfile,citrfile,excitlistfile;
+
+if(!SMO_only)
+{
+slaterfile=open("slaterfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(slaterfile<0) {perror("cannot open slaterfile");laerror("IO error");}
+citrfile=open("citrfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(citrfile<0) {perror("cannot open");laerror("IO error");}
+excitlistfile=open("excitlistfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(excitlistfile<0) {perror("cannot open excitlistfile");laerror("IO error");}
+
 f=open("eivectors1",O_RDONLY|O_LARGEFILE); if(f<0) {perror("cannot open");laerror("IO error");}
 bras.get(f,true,true);
 close(f);
 f=open("eivectors2",O_RDONLY|O_LARGEFILE); if(f<0) {perror("cannot open");laerror("IO error");}
 kets.get(f,true,true);
 close(f);
+}
 
-NRMat<int> *screening_mask = read_screening_mask(screening_mask_file,bras.ncols(), kets.ncols());
+NRMat<int> *screening_mask;
+if(!SMO_only) screening_mask = read_screening_mask(screening_mask_file,bras.ncols(), kets.ncols());
 
 NRMat<REAL> Sraw; //this is in AO basis 
 cin >>Sraw;
