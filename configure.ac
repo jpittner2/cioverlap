@@ -89,6 +89,14 @@ AC_CHECK_LIB([traceback], [sigtraceback], [TRACEBACKLIB="-ltraceback -lbfd" TRAC
 AC_SUBST([TRACEBACKOPT])
 AC_SUBST([TRACEBACKLIB])
 
+#check for NLOPT library
+AC_CHECK_LIB([nlopt], [cobyla], [NLOPTLIB="-lnlopt" NLOPTOPT="-DUSE_NLOPT"],[
+	echo NLOPT library not found, COBYLA optimizer not available
+	])
+AC_SUBST([NLOPTOPT])
+AC_SUBST([NLOPTLIB])
+
+
 
 #process options
 OPTIMIZEOPT="-O3 -finline-limit=1000"
