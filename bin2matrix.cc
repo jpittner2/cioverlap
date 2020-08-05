@@ -52,13 +52,13 @@ int dim=0;
 int dim2=0;
 off64_t offset=0;
 ++argv;
-if(argc>2 && !strcmp(*argv,"-o")) {sscanf(*++argv,"%ld",&offset);}
-if(argc>3 && !strcmp(*argv,"-d")) {sscanf(*++argv,"%d",&dim); sscanf(*++argv,"%d",&dim2);}
+if(argc>2 && !strcmp(*argv,"-o")) {sscanf(*++argv,"%ld",&offset); ++argv;}
+if(argc>3 && !strcmp(*argv,"-d")) {sscanf(*++argv,"%d",&dim); sscanf(*++argv,"%d",&dim2); ++argv;}
 
 
 NRMat<double> a;
 if(dim>0 && dim2>0) a.resize(dim,dim2);
-int f=open(*++argv,O_RDONLY);
+int f=open(*argv,O_RDONLY);
 if(offset) lseek64(f, offset, SEEK_SET);
 a.get(f,dim==0);
 close(f);

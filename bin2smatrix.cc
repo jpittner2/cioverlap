@@ -49,11 +49,12 @@ cout.setf(ios::scientific);
     cout.precision(16);
 
 int dim=0;
-if(argc>2 && !strcmp(*++argv,"-d")) {sscanf(*++argv,"%d",&dim);}
+++argv;
+if(argc>2 && !strcmp(*argv,"-d")) {sscanf(*++argv,"%d",&dim); ++argv;}
 
 NRSMat<double> a;
 if(dim>0) a.resize(dim);
-int f=open(*++argv,O_RDONLY);
+int f=open(*argv,O_RDONLY);
 a.get(f,dim==0);
 close(f);
 cout <<a;
