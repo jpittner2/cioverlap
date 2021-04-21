@@ -53,7 +53,7 @@
 #include "nonclass.h"
 #include "qsort.h"
 
-//#define DEBUG
+#undef DEBUG
 #undef DEBUG2
 #undef DEBUG3
 
@@ -236,7 +236,7 @@ void prepare_elimination(part_eliminated **precomp, const  NRMat<REAL> &a, int i
 (*precomp)->coeffs.resize(inactive); 
 (*precomp)->coeffs.clear();
 
-cout <<"Constant part of overlap matrices\n"<<(*precomp)->submat;
+//cout <<"Constant part of overlap matrices\n"<<(*precomp)->submat;
 
 //no pivoting necessary, assumed inactive orbitals do not change character and diagonal elements are about 0.99
 for(int i=0; i<inactive-1; ++i)
@@ -253,10 +253,10 @@ REAL d=1.;
 for(int i=0; i<inactive; ++i) d *= (*precomp)->submat(i,i);
 (*precomp)->det=d;
 
-cout <<"Pre-eliminated ovelap submatrix\n"<<(*precomp)->submat;
-cout.flush();
-cout <<"Elimination coefficients\n"<<(*precomp)->coeffs;
-cout.flush();
+//cout <<"Pre-eliminated ovelap submatrix\n"<<(*precomp)->submat;
+//cout.flush();
+//cout <<"Elimination coefficients\n"<<(*precomp)->coeffs;
+//cout.flush();
 }
 
 

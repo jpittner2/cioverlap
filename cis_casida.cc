@@ -156,8 +156,8 @@ for(int i=0; i<nstate-1; ++i)
 			cis_coefs(i,1+2*(iocc*nvirt_eff[0]+ivirt)+1) = tddft_coefs(i,0)(iocc+inactive_occ,ivirt) * casidafactor * norm;
 			}
             }
-	//normalize
-	if(do_casida||inverse_casida||do_normalize)
+//normalize
+if((do_casida||inverse_casida||do_normalize))
 	{
 	REAL s=xdot(cis_coefs.ncols(),cis_coefs[i],1,cis_coefs[i],1);
 	s=1./sqrt(s);
@@ -189,12 +189,38 @@ for(int i=0; i<nstate-1; ++i)
 
 	}// state loop i
 
-cout <<"overlap matrix of Casida wavefunctions " << casidaoverlaps;
+cout <<"overlap matrix of Casida wavefunctions\n" << casidaoverlaps;
 
 //orthonormalize
-NRMat<REAL> cis_coefs_new = sqrtinv(casidaoverlaps) * cis_coefs;
+NRMat<REAL> transformation = sqrtinv(casidaoverlaps);
+cout << "Orthonormalization matrix\n"<<transformation<<endl;
+NRMat<REAL> cis_coefs_new = transformation * cis_coefs;
+cout << "overlap check after orthonormalization\n" << cis_coefs_new * cis_coefs_new.transpose();
 
-cout << "check after orthonormalization" << cis_coefs_new * cis_coefs_new.transpose();
+//
+#if 0
+NRSMat<REAL> casidaoverlaps_diagonal(0.,casidaoverlaps.ncols());
+for(int i=0; i<casidaoverlaps.ncols(); ++i) casidaoverlaps_diagonal(i,i) = casidaoverlaps(i,i);
+NRMat<REAL> normalization_only = sqrtinv(casidaoverlaps_diagonal);
+cout << "test normalization only trafo matrix\n"<<normalization_only<<endl;
+NRVec<REAL> invcasidaoverlaps_diagonalof(casidaoverlaps.ncols());
+normalization_only.diagonalof(invcasidaoverlaps_diagonalof);
+NRMat<REAL> overlaps_n(casidaoverlaps);
+overlaps_n.diagmultr(invcasidaoverlaps_diagonalof);
+overlaps_n.diagmultl(invcasidaoverlaps_diagonalof);
+cout << "overlaps of normalized\n"<<overlaps_n<<endl;
+NRSMat<REAL> overlaps_ns(overlaps_n);
+NRMat<REAL> transformation_n = sqrtinv(overlaps_ns);
+cout << "Orthonormalization matrix of already normalized vectors\n"<<transformation_n<<endl;
+transformation_n.diagmultr(invcasidaoverlaps_diagonalof);
+cout << "Orthonormalization matrix of already normalized vectors, with respect to original vectors\n"<<transformation_n<<endl;
+NRMat<REAL> cis_coefs_new2 = transformation_n * cis_coefs;
+
+
+cout << "NORM of difference of the two approaches \n"<<(cis_coefs_new-cis_coefs_new2).norm()<<endl;
+cout << "overlap check 2 after orthonormalization\n" << cis_coefs_new2 * cis_coefs_new2.transpose();
+
+#endif
 
 //phase alignment with previous step, are MO's aligned?
 //is NOT done here, the final CI overlaps are being aligned

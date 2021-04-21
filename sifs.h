@@ -18,6 +18,8 @@
 #ifndef _sifs_h
 #define _sifs_h
 
+#include <stdint.h>
+
 #include "la.h"
 
 #include "fourindex.h"
@@ -28,12 +30,28 @@ using namespace LA;
 //extern ssize_t readall(int fd, void *buf, size_t count);
 #define readall read
 
+//change this to unsigned char for basis <255 functions
+typedef unsigned short TWOEL_INDEX;
+
+//comment this out if Dalton was compiled with 32-bit integers
+#define FORCE_FORTRAN_INT_64_RECORD32
+
+#ifdef FORCE_FORTRAN_INT_64_RECORD32
 typedef unsigned int FREC; //type with a size matching to fortran sequential I/O record separator - change as necessary
-typedef int INT; //same...
+typedef int64_t INT; //same...
+#else
+typedef unsigned int FREC;
+typedef int INT;
+#endif
 
 typedef char SLABEL[4];
 typedef char BFNLAB[8];
 typedef char TITLE[80];
+
+#define N10 10
+#define MASK(N) ((1L<<(N))-1)
+
+int getnextlab10(const uint64_t *lab10, int *lab10bit, int *lab10word);
 
 struct sifs_header
 	{
@@ -136,6 +154,9 @@ protected:
 	matel4stored<I,T> matel;
 	REAL *buffer;
 	bit8ind4 *lab8;
+	uint64_t *lab10;
+	int lab10bit;
+	int lab10word;
 	bit16ind4 *lab16;
 	int fd;
 	int nn;
@@ -169,7 +190,7 @@ protected:
                 	itypea=h.h.itypea;
                 	itypeb=h.h.itypeb;
                 	first=0;
-			if(h.h.ifmt==0 && sizeof(I)!=1 || h.h.ifmt==1 && sizeof(I)!=2) laerror("recompile with appropriate integral index type");
+			if(h.h.ifmt>=1 && sizeof(I)<2) laerror("recompile with appropriate integral index type TWOEL_INDEX");
                 	}
         	else
                 	{
@@ -184,30 +205,40 @@ protected:
 		if(h.h.reserved) laerror("reserved should be 0");
 	        if(h.h.ibvtyp) laerror("nonzero ibvtyp unsupported");
        	        if(h.h.itypea!=3)  laerror("unsupported itypea");
-		if(h.h.ifmt>1) laerror("wrong ifmt");
+		if(h.h.ifmt>2) laerror("unsupported ifmt");
 	        if(h.h.num > maxinteg) laerror("excessive number of integrals in block 2");
 		ninteg=h.h.num;
 		last=h.h.last;
 		ifmt=h.h.ifmt;
 		iinteg=0;
+		lab10bit=64;
+		lab10word=0;
 		lab8 = (bit8ind4 *) &buffer[h.h.lab1-1];
+		lab10 = (uint64_t *) &buffer[h.h.lab1-1];
         	lab16 = (bit16ind4 *) &buffer[h.h.lab1-1];
 		setupmatel();
 		}
 	void setupmatel() 
 		{
+		int ii;
 		matel.elem=buffer[iinteg+1];
-		if(ifmt==0)
-			{
+		switch(ifmt) {
+		  case 0: //8-bit packing
 			//possible endianity non-portability!!!
-			int ii = (iinteg&0xfffffffe) + 1 - (iinteg&1);
+			ii = (iinteg&0xfffffffe) + 1 - (iinteg&1);
 			memcpy(&matel.index,lab8+ii,4*sizeof(I));
-			}
-		else
-			{
+			break;
+		  case 2: //16-bit packing
 			//!! not tested
 			memcpy(&matel.index,lab16+iinteg,4*sizeof(I));
-			}
+			break;
+		  case 1: //10-bit packing //@@@@@@check index order
+			matel.index.indiv.i = getnextlab10(lab10,&lab10bit,&lab10word);
+			matel.index.indiv.j = getnextlab10(lab10,&lab10bit,&lab10word);
+			matel.index.indiv.k = getnextlab10(lab10,&lab10bit,&lab10word);
+			matel.index.indiv.l = getnextlab10(lab10,&lab10bit,&lab10word);
+			break;
+		}
 		}
 	void next() {++iinteg; if(iinteg>=ninteg) tryread(); else setupmatel(); }
 	bool eof() const {return last && iinteg>=ninteg; }
@@ -314,7 +345,7 @@ ostream& operator<<(ostream &s, fourindex_sifs<I,T> &x)
                         s << (typename LA_traits_io<I>::IOtype)it->index.indiv.i << ' ' << (typename LA_traits_io<I>::IOtype)it->index.indiv.j<<  ' ' <<(typename LA_traits_io<I>::IOtype)it->index.indiv.k << ' ' << (typename LA_traits_io<I>::IOtype)it->index.indiv.l  << ' ' << (typename LA_traits_io<T>::IOtype) it->elem << '\n';
                         ++it;
                         }
-                s << "-1 -1 -1 -1\n";
+                s << "-1 -1 -1 -1 0.\n";
                 return s;
                 }
 

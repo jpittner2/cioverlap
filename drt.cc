@@ -695,11 +695,11 @@ for(int i=0; i<n; ++i)
 return r;
 }
 
-const NRVec<int> slaterbasis::range()
+const NRVec<int> slaterbasis::range() const
 {
 NRVec<int> r(mm);
-spinorbindex *first=&(*this)(0,0);
-spinorbindex *last=&(*this)(nn-1,0);
+const spinorbindex *first=&(*this)(0,0);
+const spinorbindex *last=&(*this)(nn-1,0);
 for(int i=0; i<mm; ++i)
 	{
 	int xx= first[i]<0? -2*first[i]-1:2*first[i]-2;
@@ -708,6 +708,16 @@ for(int i=0; i<mm; ++i)
 	}
 return r;
 }
+
+bool slaterbasis::checkzero() const
+{
+for(int i=0; i<nn; ++i) for(int j=0; j<mm; ++j)
+	{
+	if((*this)(i,j)==0) return true;
+	}
+return false;
+}
+
 
 //assumes the dets are in canonical order like 1 -1 2 -2 3 4 -4 -5 6 -6
 int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y)
@@ -830,11 +840,14 @@ return -compareslaterdet(nelectr,x,y);
 }
 
 //find index of given det in the basis. det is assumed sort()ed, basis elementwise sort()ed and lexically ordered
+//returns (lexindex)-1 if unsuccessfull
 lexindex slaterdet::find(const slaterbasis &slbasis, const int order, const NRVec<int> *slrange) const
 {
 nelectr=slbasis.ncols();
-if(!slrange) return bisection_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,order>0 ? comparslaterdet2 : comparslaterdet3);
-else {slranges= (*slrange); return interpolation_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,order > 0 ? distslaterdet2 : distslaterdet3);}
+lexindex r;
+if(!slrange) r=bisection_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,order>0 ? comparslaterdet2 : comparslaterdet3);
+else {slranges= (*slrange); r=interpolation_find((lexindex)0,(lexindex)slbasis.nrows()-1,v,&slbasis(0,0),nelectr,order > 0 ? distslaterdet2 : distslaterdet3);}
+return r;
 }
 
 

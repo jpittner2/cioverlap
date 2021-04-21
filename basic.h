@@ -17,6 +17,15 @@
 
 #ifndef _basic_h
 #define _basic_h
+
+#include <complex>
+
+#ifdef COMPLEX_VERSION
+typedef std::complex<double> FIELD;
+#else
+typedef double FIELD;
+#endif
+
 typedef double REAL;
 typedef unsigned int lexindex;
 typedef unsigned char index4type; //max 256 orbitals
@@ -28,6 +37,7 @@ typedef unsigned char index4type; //must be able to hold up to number of orbital
 
 #include "la.h"
 using namespace LA;
+
 
 typedef NRSMat_from1<REAL> OneElInt;
 typedef NRSMat_from1<SparseMat<REAL> > Ugenerators;

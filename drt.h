@@ -158,7 +158,8 @@ class slaterbasis : public NRMat<spinorbindex>
 public:
 	slaterbasis() : NRMat<spinorbindex>() {};
 	slaterbasis(const int n, const int m) : NRMat<spinorbindex>(n,m) {};
-	const NRVec<int> range();
+	const NRVec<int> range() const;
+	bool checkzero() const;
 	};
 
 extern int compareslaterdet(const int n, const spinorbindex *x, const spinorbindex *y);

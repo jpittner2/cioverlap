@@ -203,7 +203,7 @@ REAL smartpow(REAL x,REAL n)
 {
 REAL a;
 
-if(abs((a=floor(n+0.5))-n)<eps && abs(n)< (1<<(8*sizeof(int)-1))) return(dipow(x,(int)a));
+if(fabs((a=floor(n+0.5))-n)<eps && fabs(n)< (1<<(8*sizeof(int)-1))) return(dipow(x,(int)a));
 if(x==0.0)
         {
         if(n>0.0) return(0.0);
@@ -217,16 +217,16 @@ if(x<0.0)
         REAL b,p;
         /*try to calculate odd root - like (-1/27)^(-1/3)==-3 is OK*/
         a= 1.0/n;
-        if(abs((b=floor(a+0.5))-a)<eps) if(((int)b)%2) return(-pow(-x,n));
+        if(fabs((b=floor(a+0.5))-a)<eps) if(((int)b)%2) return(-pow(-x,n));
         for(b=3.0;b<1000.0;b+=2.0)
                 {
                 p=n*b;
-                if(abs((a=floor(p+0.5))-p)<eps) break;
+                if(fabs((a=floor(p+0.5))-p)<eps) break;
                 }
-        if(b<1000.0) return(((int)abs(a))%2?-pow(-x,n):pow(-x,n));
+        if(b<1000.0) return(((int)fabs(a))%2?-pow(-x,n):pow(-x,n));
         laerror("negative base and general exponent of a power");
         }
-if(abs(abs(n)-0.5)<eps)
+if(fabs(abs(n)-0.5)<eps)
         {
         if(n>0.0) return sqrt(x); else return sqrt(1.0/x);
         }
@@ -390,14 +390,14 @@ REAL gammln(REAL x)
 {
 bool f;
 
-f= (abs(x-floor(x+0.5))<eps);
+f= (fabs(x-floor(x+0.5))<eps);
 if(x<=0.0 && f) laerror("nonpositive integer argument in gamma");
-if(abs(x-floor(x+0.5))<eps) return(factln(int(x+0.5)-1));
+if(fabs(x-floor(x+0.5))<eps) return(factln(int(x+0.5)-1));
 if(x<8.0)
         {
         REAL p;
         p=0.0;
-        while(x<8.0) {p -= log(abs(x)); x += 1.0;}
+        while(x<8.0) {p -= log(fabs(x)); x += 1.0;}
         return(p+stirfact(x-1.0));
         }
 return(stirfact(x-1.0));
@@ -427,12 +427,12 @@ void gser(REAL *gamser,REAL a,REAL x,REAL *gln)
                         ap += 1.0;
                         del *= x/ap;
                         sum += del;
-                        if (abs(del) < abs(sum)*EPS) {
+                        if (fabs(del) < fabs(sum)*EPS) {
                                 *gamser=sum*exp(-x+a*log(x)-(*gln));
                                 return;
                         }
                 }
-                laerror("gamma incomplete: cannot reach sufficient precission");
+                laerror("gamma incomplete: cannot reach sufficient precission 1");
                 return;
         }
 }
@@ -462,14 +462,14 @@ void gcf(REAL *gammcf,REAL a,REAL x,REAL *gln)
                 if (a1) {
                         fac=1.0/a1;
                         g=b1*fac;
-                        if (abs((g-gold)/g) < EPS) {
+                        if (fabs((g-gold)/g) < EPS) {
                                 *gammcf=exp(-x+a*log(x)-(*gln))*g;
                                 return;
                         }
                         gold=g;
                 }
         }
-        laerror("gamma incomplete: cannot reach sufficient precission");
+        laerror("gamma incomplete: cannot reach sufficient precission 2");
 }
 
 #undef ITMAX
@@ -480,6 +480,7 @@ void gcf(REAL *gammcf,REAL a,REAL x,REAL *gln)
 REAL gammp(REAL a,REAL x)
 {
         REAL gamser,gammcf,gln;
+
 
         if (x < 0.0 || a <= 0.0) laerror("invalid arguments for incomplete gamma");
         if (x < (a+1.0)) {

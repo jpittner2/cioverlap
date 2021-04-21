@@ -50,7 +50,8 @@ cout.setf(ios::fixed);
 
 bool dim=false;
 
-if(argc>2 && !strcmp(*++argv,"-d")) dim=true;
+++argv;
+if(argc>2 && !strcmp(*argv,"-d")) dim=true;
 
 NRMat<double> a;
 cin>>a;

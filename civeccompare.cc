@@ -99,7 +99,26 @@ cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
 
-if(argc<5)  laerror("civeccompare civec1 slaterfile1 civec2 slaterfile2 <freeze1 freeze2 nelec thres");
+if(argc<5)  laerror("civeccompare [-f] [-g] civec1 slaterfile1 civec2 slaterfile2 <freeze1 freeze2 nelec thres");
+
+bool flip1=0;
+bool flip2=0;
+
+if(!strcmp(argv[1],"-f"))
+	{
+	flip1=1;
+	++argv;
+	--argc;
+	}
+
+if(!strcmp(argv[1],"-g"))
+	{
+	flip2=1;
+	++argv;
+	--argc;
+	}
+
+if(argc<5)  laerror("civeccompare [-f] [-g] civec1 slaterfile1 civec2 slaterfile2 <freeze1 freeze2 nelec thres");
 
 int freeze1,freeze2,nelec;
 REAL thres;
@@ -108,10 +127,10 @@ cin >>freeze1 >>freeze2 >>nelec >>thres;
 
 //read ci vectors
 NRMat<REAL> civec1,civec2;
-f=open(argv[1],O_RDONLY); if(f<0) perror("cannot open file");
+f=open(argv[1],O_RDONLY|O_LARGEFILE); if(f<0) perror("cannot open file");
 civec1.get(f,true);
 close(f);
-f=open(argv[3],O_RDONLY); if(f<0) perror("cannot open file");
+f=open(argv[3],O_RDONLY|O_LARGEFILE); if(f<0) perror("cannot open file");
 civec2.get(f,true);
 close(f);
 int ncivec=min(civec1.nrows(),civec2.nrows());
@@ -122,11 +141,15 @@ lexindex cisize=civec1.ncols();
 int nelec1=2*freeze1+nelec;
 int nelec2=2*freeze2+nelec;
 slaterbasis sl1(cisize,nelec1),sl2(cisize,nelec2);
-f=open(argv[2],O_RDONLY); if(f<0) perror("cannot open file");
+f=open(argv[2],O_RDONLY|O_LARGEFILE); if(f<0) perror("cannot open file");
 sl1.get(f,false);
+if(sl1.checkzero())  laerror("malformed slaterfile encountered, perhaps cipc/mcpc was compiled without --assume byterecl");
+if(flip1) sl1 *= -1;
 close(f);
-f=open(argv[4],O_RDONLY); if(f<0) perror("cannot open file");
+f=open(argv[4],O_RDONLY|O_LARGEFILE); if(f<0) perror("cannot open file");
 sl2.get(f,false);
+if(sl2.checkzero())  laerror("malformed slaterfile encountered, perhaps cipc/mcpc was compiled without --assume byterecl");
+if(flip2) sl2 *= -1;
 close(f);
 
 //perform freezing first
@@ -202,17 +225,19 @@ for(int i=0; i<ncivec; ++i)
 for(int i=0; i<ncivec; ++i)
         {
 	int ndev=0;
-	REAL t,maxdev=-1;
+	REAL t,u=0.,maxdev=-1;
 	for(lexindex l=0; l<cisize; ++l)
 		{
 		if(abs(civec1s(i,l)) > thres && abs(civec2s(i,l)) > thres)
 			{
-			if(civec1s(i,l)*civec2s(i,l)<0) ++ndev;
+			if(civec1s(i,l)*civec2s(i,l)<0) ++ndev; 
 			}
 		if((t=abs(civec1s(i,l)-civec2s(i,l))) >maxdev) maxdev=t;
+		u+=t;
 		}
-	if(ndev) cout <<"number of errors in CI vector "<<i<<" = "<<ndev <<endl; else cout <<"CI vector "<<i<<" OK\n";
+	if(ndev) cout <<"number of deviations>thr in CI vector "<<i<<" = "<<ndev <<endl; else cout <<"CI vector "<<i<<" OK\n";
 	cout <<"Maximum deviation for CI vector "<<i<<" = "<<maxdev<<endl;
+	cout <<"Sum of |deviations| for CI vector "<<i<<" = "<<u<<endl;
 	}
 
 //print detailed test output
@@ -221,8 +246,9 @@ for(int i=0; i<ncivec; ++i)
 	cout <<"Comparing CI vector "<<i<<endl;
 	for(lexindex l=0; l<cisize; ++l)
 		{
-		cout << "VEC1: "; for(int j=0; j<nelec; ++j) cout <<sl1fs[l][j]<<" "; cout <<": " <<civec1s(i,l)<<endl;
-		cout << "VEC2: "; for(int j=0; j<nelec; ++j) cout <<sl2fs[l][j]<<" "; cout <<": " <<civec2s(i,l)<<endl;
+		cout << "VEC1: "; for(int j=0; j<nelec; ++j) {int x=sl1fs[l][j]; cout <<(x<0?x-freeze1:x+freeze1)<<" ";} cout <<": " <<civec1s(i,l)<<endl;
+		cout << "VEC2: "; for(int j=0; j<nelec; ++j) {int y=sl2fs[l][j]; cout <<(y<0?y-freeze2:y+freeze2)<<" ";} cout <<": " <<civec2s(i,l)<<endl;
+		if(abs(civec1s(i,l)-civec2s(i,l))>thres) cout<< " DIFFERENCE "<<civec1s(i,l)-civec2s(i,l);
 		cout <<endl;
 		}
 	}

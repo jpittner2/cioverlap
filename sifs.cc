@@ -53,6 +53,38 @@ return len;
 }
 #endif
 
+
+int getnextlab10(const uint64_t *lab10, int *lab10bit, int *lab10word)
+{
+
+if(*lab10bit == 0)
+	{
+	++(*lab10word);
+	*lab10bit = 64;
+	}
+
+uint64_t tmp = lab10[*lab10word];
+
+if(*lab10bit >= N10) //label is within one word
+	{
+	*lab10bit -= N10;
+	return (tmp>>(*lab10bit)) & MASK(N10);
+	}
+
+//else glue it from two words
+int r;
+r = tmp & MASK(*lab10bit); //remaining bits from previous word
+int n = N10- *lab10bit; //thus many we need from next one
+r <<= n;
+
+++(*lab10word);
+tmp = lab10[*lab10word];
+*lab10bit = 64-n;
+r |= (tmp>>(*lab10bit)) & MASK(n); //get remaining bits
+
+return r;
+}
+
 sifs::sifs(INT f)
 {
 fd=f;
@@ -67,7 +99,7 @@ if(sizeof(FREC)!= readall(f,&mark2,sizeof(FREC))) laerror("cannot read sif file 
 if(mark1!=mark2) 
 	{
 	cerr<< mark1<<" "<<sizeof(sifs_header)<<" "<<mark2<<endl;
-	laerror("record mismatch in sif file 1a");
+	laerror("record mismatch in sif file 1a (maybe 32/64 bit integer problem? recompile me with/without option -D FORCE_FORTRAN_INT_64_RECORD32");
 	}
 
 //allocate
@@ -209,33 +241,41 @@ do
 	if(h.h.itypea>3)  laerror("itypea>3 unsupported");
 	//if(h.h.itypea==2)  stored in SMAT but antisymmetric matrix!
 	if(h.h.itypea==3) {s.data2offset=start; lseek64(s.fd,start,SEEK_SET); return -3;}
-	if(h.h.ifmt>1) laerror("wrong ifmt");
+	if(h.h.ifmt>2) laerror("unsupported ifmt");
 	if(h.h.num <0 || h.h.num > s.infos[2]) laerror("excessive number of integrals in block");
 
 	//process block
 	fcore = buf[h.h.num+1];
 	//cout << "test "<<h.h.num <<" "<<h.h.lab1<<endl;
 	bit8ind2 *lab8ptr = (bit8ind2 *) &buf[h.h.lab1-1];
+	uint64_t *lab10 = (uint64_t *) &buf[h.h.lab1-1];
 	bit16ind2 *lab16ptr = (bit16ind2 *) &buf[h.h.lab1-1];
+	int lab10bit=64;
+        int lab10word=0;
 	if(h.h.num+2!=h.h.lab1-1) laerror("unexpected hole in integral block");
 	int i,j;
 	for(int ii=0; ii<h.h.num; ++ii)
 		{
-		if(h.h.ifmt==0)
-			{
+		int iieff;
+		switch(h.h.ifmt) {
+		   case 0: //8-bit packing
 			//possible endianity non-portability!!!
-			int iieff = (ii&0xfffffffc) + 3 - (ii&3);
+			iieff = (ii&0xfffffffc) + 3 - (ii&3);
 			i=lab8ptr[iieff].i;
 			j=lab8ptr[iieff].j;
-			}
-		else
-			{
+			break;
+		   case 2: //16-bit packing
 			//!! not tested
-			int iieff = (ii&0xfffffffe) + 1 - (ii&1);
+			iieff = (ii&0xfffffffe) + 1 - (ii&1);
 			i=lab16ptr[iieff].i;
                         j=lab16ptr[iieff].j;
-			}
-		//cout <<"test2 "<<ii<<" "<<i<<" "<<j<<" "<<buf[ii+1]<<endl;
+			break;
+		   case 1: //10-bit packing
+			i=getnextlab10(lab10,&lab10bit,&lab10word);
+			j=getnextlab10(lab10,&lab10bit,&lab10word);
+			break;
+		}
+		//cout <<"test2 "<<ii<<" "<<" "<<i<<" "<<j<<" "<<buf[ii+1]<<endl;
 		if(i<=0||i>x.nrows()) laerror("i index out of range");
 		if(j<=0||j>x.ncols()) laerror("j index out of range");
 		x(i-1,j-1) = buf[ii+1];

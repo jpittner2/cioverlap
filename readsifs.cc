@@ -136,13 +136,13 @@ else
 	if(res!= -3) laerror("2-electron integrals not found while fsplit==1");
 	}
 
-fourindex_sifs<unsigned char, REAL> twoel(sif);
+fourindex_sifs<TWOEL_INDEX, REAL> twoel(sif);
 //cout <<twoel;
 char name[256];
 sprintf(name,"%s2E",*argv);
 int g=open(name,O_WRONLY|O_LARGEFILE|O_CREAT,0666);
-fourindex_ext<unsigned char, REAL> twoel2(g,twoelectronrealmullikan,twoel.size());
-fourindex_sifs<unsigned char, REAL>::iterator it=twoel.begin();
+fourindex_ext<TWOEL_INDEX, REAL> twoel2(g,twoelectronrealmullikan,twoel.size());
+fourindex_sifs<TWOEL_INDEX, REAL>::iterator it=twoel.begin();
 while(it!=twoel.end())
 	{
 	twoel2.put(*it);

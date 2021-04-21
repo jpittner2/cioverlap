@@ -19,6 +19,7 @@ AC_SUBST(FCLIBS)
 
 # Check for Intel MKL first
 #user has to e.g. setenv LDFLAGS "-L/opt/intel/composer_xe_2013_sp1.1.106/mkl/lib/intel64/"
+#and setenv CXXFLAGS "-I /opt/intel/composer_xe_2013_sp1.1.106/mkl/include/"
 MKLLIB=""
 mkl_present=1
 AC_CHECK_LIB([mkl_intel_lp64 -lmkl_sequential -lmkl_core -lpthread], [dgemm_], [
@@ -99,6 +100,17 @@ AC_SUBST([NLOPTLIB])
 
 
 #process options
+COMPLEXOPT=""
+AC_ARG_ENABLE([complex],[  --enable-complex to compile complex-valued version [[default= real]]],
+    [case "${enableval}" in
+     yes) COMPLEXOPT="-D COMPLEX_VERSION";;
+     no) COMPLEXOPT="" ;;
+     *) COMPLEXOPT=${enableval}
+     esac],
+ ,)
+AC_SUBST([COMPLEXOPT])
+
+
 OPTIMIZEOPT="-O3 -finline-limit=1000"
 AC_ARG_ENABLE([optimize],[  --enable-optimize   to compile with optimization [[default= -O3 -finline-limit=1000]]],
     [case "${enableval}" in
