@@ -21,7 +21,6 @@
 #include "bitvector.h"
 #include "qsort.h"
 #include "bisection.h"
-#include "permutation.h"
 #include "lbinom.h"
 
 using namespace __gnu_cxx; //needed for the gnu extensions to stl
@@ -753,6 +752,17 @@ void slsort_slbasswap(int i, int j)
 {
 SPMatindex t=slsort_permbase[i]; slsort_permbase[i]=slsort_permbase[j]; slsort_permbase[j]=t;
 }
+
+template<typename T>
+const NRVec<T> inversepermutation(const NRVec<T> &p, const T offset=0)
+{
+int n=p.size();
+NRVec<T> q(n);
+if(!offset) for(int i=0; i<n; ++i) q[p[i]]=i;
+else for(int i=0; i<n; ++i) q[p[i]-offset]=i+offset;
+return q;
+}
+
 
 
 //generation of whole CI vector trafo matrix and slater list
