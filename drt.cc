@@ -27,7 +27,7 @@ using namespace __gnu_cxx; //needed for the gnu extensions to stl
 
 #include "options.h"
 
-Partition::Partition(const abcrow &abc) : NRVec<int>(0,abc.a+abc.b+abc.c)
+MyPartition::MyPartition(const abcrow &abc) : NRVec<int>(0,abc.a+abc.b+abc.c)
 {int i= -1; 
 for(int j=0; j<abc.a; j++) v[++i]=2;  
 for(int j=0; j<abc.b; j++) v[++i]=1;

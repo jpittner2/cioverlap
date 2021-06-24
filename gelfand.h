@@ -64,19 +64,19 @@ extern istream& operator>>(istream  &s, gelfpat &x);
 extern ostream& operator<<(ostream &s, const gelfpat &x);
 
 
-class Partition : public NRVec<int> {
+class MyPartition : public NRVec<int> {
 public:
-	Partition() : NRVec<int>() {};
-	explicit Partition(const int n):NRVec<int>(n) {};
-	Partition(const int a, const int n):NRVec<int>(a,n) {};
-	inline Partition(const gelfpat &g) : NRVec<int>(0,g.orbnum()) {int n=g.orbnum(); for(int i=0;i<n; ++i) v[i]=g(i+1,n);}; //allow implicit type conversions for convenience
-	Partition(const abcrow &abc); 
-	const Partition adjoint() const;	
+	MyPartition() : NRVec<int>() {};
+	explicit MyPartition(const int n):NRVec<int>(n) {};
+	MyPartition(const int a, const int n):NRVec<int>(a,n) {};
+	inline MyPartition(const gelfpat &g) : NRVec<int>(0,g.orbnum()) {int n=g.orbnum(); for(int i=0;i<n; ++i) v[i]=g(i+1,n);}; //allow implicit type conversions for convenience
+	MyPartition(const abcrow &abc); 
+	const MyPartition adjoint() const;	
 	inline int sum() const {register int i,s=0; for(i=0;i<nn; ++i) s+=v[i]; return s;};
 
 };
-extern int UNirrepdim(const Partition p); //size of the UN irrep generated from this pattern (depends on the top row only)
-extern int SRirrepdim(const Partition p); //size of the SR irrep generated from this pattern (depends on the top row only)
+extern int UNirrepdim(const MyPartition p); //size of the UN irrep generated from this pattern (depends on the top row only)
+extern int SRirrepdim(const MyPartition p); //size of the SR irrep generated from this pattern (depends on the top row only)
 
 
 
@@ -174,7 +174,7 @@ return commutator(E(p,q),E(r,s),E.transp(p,q),E.transp(r,s));
 extern int gelfpat_gener(const gelfpat &g, NRVec<gelfpat> *gelfbasis, Ugenerators *E);
 
 //generation of partitions
-extern int partgener(int size,int n,int typ,void (*process) (int,Partition &));
+extern int partgener(int size,int n,int typ,void (*process) (int,MyPartition &));
 
 extern double ifact(const int i);
 

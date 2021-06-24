@@ -15,6 +15,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+//@@@@@@redo to newly defined partitions in LA
+
 #include "gelfand.h"
 #include "lbinom.h"
 
@@ -122,11 +124,11 @@ for(int i=1; i<=nn; ++i)
 
 
 /*hammermesh eq 10-25, highest weight == generalized partition of r into n parts*/
-int UNirrepdim(const Partition x)
+int UNirrepdim(const MyPartition x)
 {
 double prod;
 int i,j,n;
-Partition p(n=x.size());
+MyPartition p(n=x.size());
 for(i=1;i<=n;i++) p[i-1]= x[i-1]+n-i;
 
 prod=1.;
@@ -139,9 +141,9 @@ for(j=p.size();j>=2;j--)
 return((int)floor(prod+0.2));
 }
 
-const Partition Partition::adjoint() const
+const MyPartition MyPartition::adjoint() const
 {
-Partition q(0,nn);
+MyPartition q(0,nn);
   int i,j;
 
   for (i=0;i<nn;i++) {
@@ -152,12 +154,12 @@ return q;
 }
 
 //matsen-pauncz hook length formula
-int SRirrepdim(const Partition p)
+int SRirrepdim(const MyPartition p)
 {
   int r_tabenum;
   int i,j;
   double prod;
-  Partition pp;
+  MyPartition pp;
   if((i=p.sum())<=p.size()) pp=p;
   else
 	{
@@ -165,7 +167,7 @@ int SRirrepdim(const Partition p)
 	for(j=0;j<p.size();++j) pp[j]=p[j];
 	for(;j<i;++j) pp[j]=0;
 	}
-  Partition q=pp.adjoint();
+  MyPartition q=pp.adjoint();
 
   prod=1.0;
   for (i=1;i<=q[0];i++)
@@ -446,8 +448,8 @@ return gelf_count;
 static int partitioncount;
 static int partitiontyp;
 static int partitiontypabs;
-static Partition partit;
-static void (*partitionprocess) (int,Partition &);
+static MyPartition partit;
+static void (*partitionprocess) (int,MyPartition &);
 
 
 void partgen(int remain,int pos)
@@ -462,7 +464,7 @@ for(partit[pos]=hi; partit[pos]>=lo; --partit[pos]) partgen(remain-partit[pos],p
 partit[pos]=0;
 }
 
-int partgener(int size,int n,int typ,void (*process) (int,Partition &))
+int partgener(int size,int n,int typ,void (*process) (int,MyPartition &))
 {
 if(size<0||n<0) laerror("invalid n for partgener");
 if(n==0) return 0;
