@@ -46,5 +46,9 @@ typedef NRVec<NRSMat_from1<SparseMat<REAL> > > Ugenerators_resorted;
 enum hamiltonian_type {quantchem=0, quantchem_uhf=1, hubbard=2, general_2body=3};
 
 
+typedef matel4<index4type,FIELD> MATEL4;
+typedef matel4stored<index4type,FIELD> __attribute__((packed))  MATEL4STORED;
+
+
 
 #endif
