@@ -28,9 +28,6 @@
 #include "drt.h"
 #include "readintegrals.h"
 
-#ifdef USE_TRACEBACK
-#include "traceback.h"
-#endif
 
 #include "options.h"
 
@@ -166,12 +163,10 @@ close(slaterfile);
 
 int main(int argc, char **argv)
 {
-#ifdef USE_TRACEBACK
 sigtraceback(SIGSEGV,1);
 sigtraceback(SIGABRT,1);
 sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
-#endif
 
 bool include_occ=1;
 bool number_occ=1;

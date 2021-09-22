@@ -29,21 +29,16 @@
 
 #include "basic.h"
 
-#ifdef USE_TRACEBACK
-#include "traceback.h"
-#endif
 
 using namespace std;
 using namespace LA;
 
 int main(int argc, char **argv)
 {
-#ifdef USE_TRACEBACK
 sigtraceback(SIGSEGV,1);
 sigtraceback(SIGABRT,1);
 sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
-#endif
 
 cout.setf(ios::fixed);
     cout.precision(12);

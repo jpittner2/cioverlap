@@ -28,9 +28,6 @@
 #include "nonclass.h"
 #include "basic.h"
 
-#ifdef USE_TRACEBACK
-#include "traceback.h"
-#endif
 
 #include "sifs.h"
 using namespace LA;

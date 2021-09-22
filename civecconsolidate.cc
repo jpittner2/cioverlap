@@ -25,9 +25,6 @@
 #include <errno.h>
 #include <stdio.h>
 
-#ifdef USE_TRACEBACK
-#include "traceback.h"
-#endif
 
 #include "options.h"
 
@@ -49,12 +46,10 @@ inline short int abs(const short int i) {return i>=0 ? i : -i;}
 
 int main(int argc, char **argv)
 {
-#ifdef USE_TRACEBACK
 sigtraceback(SIGSEGV,1);
 sigtraceback(SIGABRT,1);
 sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
-#endif
 
 int f;
 
