@@ -29,6 +29,7 @@ typedef double FIELD;
 typedef double REAL;
 typedef unsigned int lexindex;
 typedef unsigned char index4type; //max 256 orbitals
+typedef short Q2index; //must be at least index4type + sign
 typedef unsigned char electronindex; //max 256 electrons
 typedef index4type orbindex;
 typedef short spinorbindex;
