@@ -27,7 +27,7 @@ typedef double FIELD;
 #endif
 
 typedef double REAL;
-typedef complex<double> COMPLEX;
+typedef std::complex<double> COMPLEX;
 typedef unsigned int lexindex;
 typedef unsigned char index4type; //max 256 orbitals
 typedef short Q2index; //must be at least index4type + sign
