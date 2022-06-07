@@ -40,12 +40,35 @@ typedef unsigned char index4type; //must be able to hold up to number of orbital
 #include "la.h"
 using namespace LA;
 
+//pure virtual base class for second quantized operators (just for general pointers)
+class implicit_operator {
+public:
+        implicit_operator() {};
+        virtual void gemv(const REAL beta, NRVec<REAL> &r, const char trans, const REAL alpha, const NRVec<REAL> &x) const =0;
+        virtual REAL norm() const =0;
+        virtual lexindex nrows() const =0;
+        virtual lexindex ncols() const =0;
+        virtual ~implicit_operator() {};
+};
+
+//abstract base class with purely virtual functions
+class secondquantized_hamiltonian : public implicit_operator {
+        public:
+        secondquantized_hamiltonian() {};
+        virtual  const REAL *diagonalof(NRVec<REAL> &d,const bool divide, bool cache) const =0;
+        virtual void gemv(const REAL beta, NRVec<REAL> &r, const char trans, const REAL alpha, const NRVec<REAL> &x) const =0;
+        virtual lexindex nrows() const =0;
+        virtual lexindex ncols() const =0;
+        virtual bool issymmetric() const =0;
+        virtual ~secondquantized_hamiltonian() {};
+};
+
+enum hamiltonian_type {quantchem=0, quantchem_uhf=1, hubbard=2, general_2body=3};
 
 typedef NRSMat_from1<REAL> OneElInt;
 typedef NRSMat_from1<SparseMat<REAL> > Ugenerators;
 typedef NRVec<NRSMat_from1<SparseMat<REAL> > > Ugenerators_resorted;
 
-enum hamiltonian_type {quantchem=0, quantchem_uhf=1, hubbard=2, general_2body=3};
 
 
 typedef matel4<index4type,FIELD> MATEL4;
