@@ -19,6 +19,7 @@
 #define _basic_h
 
 #include <complex>
+#include <iostream>
 
 #ifdef COMPLEX_VERSION
 typedef std::complex<double> FIELD;
@@ -49,6 +50,7 @@ public:
         virtual REAL norm() const =0;
         virtual lexindex nrows() const =0;
         virtual lexindex ncols() const =0;
+	virtual void printme(std::ostream &o) const {};
         virtual ~general_implicit_operator() {};
 };
 
@@ -59,12 +61,13 @@ template<typename F>
 class general_secondquantized_hamiltonian : public general_implicit_operator<F> {
         public:
         general_secondquantized_hamiltonian() {};
-        virtual  const F *diagonalof(NRVec<F> &d,const bool divide, bool cache) const =0;
+        virtual const F *diagonalof(NRVec<F> &d,const bool divide, bool cache) const =0;
         virtual void gemv(const F beta, NRVec<F> &r, const char trans, const F alpha, const NRVec<F> &x) const =0;
         virtual lexindex nrows() const =0;
         virtual lexindex ncols() const =0;
         virtual bool issymmetric() const =0;
         virtual ~general_secondquantized_hamiltonian() {};
+	virtual void printme(std::ostream &o) const {};
 };
 
 typedef general_secondquantized_hamiltonian<FIELD> secondquantized_hamiltonian;
