@@ -67,7 +67,8 @@ class general_secondquantized_hamiltonian : public general_implicit_operator<F> 
         virtual lexindex ncols() const =0;
         virtual bool issymmetric() const =0;
         virtual ~general_secondquantized_hamiltonian() {};
-	virtual void printme(std::ostream &o) const {};
+	virtual void printme(std::ostream &o) const {}; //print terms if applicable
+	virtual  int sort(int direction=0, int from=0, int to= -1, int *perm=NULL) {return 0;}; //sort the terms if well defined
 };
 
 typedef general_secondquantized_hamiltonian<FIELD> secondquantized_hamiltonian;
