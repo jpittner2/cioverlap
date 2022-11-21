@@ -2,6 +2,7 @@ noinst_HEADERS = gelfand.h lbinom.h sifs.h basic.h drt.h options.h readintegrals
 
 bin_PROGRAMS = civecconsolidate civeccompare matrix2bin bin2smatrix bin2matrix bin4index readsifs cioverlap cis_slatergen cis_casida
 
+
 civecconsolidate_SOURCES = civecconsolidate.cc drt.cc gelfand.cc lbinom.cc
 civeccompare_SOURCES = civeccompare.cc drt.cc gelfand.cc lbinom.cc
 matrix2bin_SOURCES = matrix2bin.cc
