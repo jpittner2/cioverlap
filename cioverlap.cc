@@ -1219,10 +1219,32 @@ cout << SCI;
 
 SCI.copyonwrite();
 if(aligncolumns) SCI.transposeme();
+
+//new approach for tracing the phases using a generalized permutation matrix
+NRMat<REAL> phasetrace(SCI.nrows(),SCI.nrows());
+phasetrace.clear();
+for(int i=0; i<SCI.nrows(); ++i)
+                {
+                REAL maxoverlap = -1;
+                int maxoverlapindex = -1;
+                for(int j=0; j<SCI.ncols(); ++j) if(abs(SCI(i,j)) > maxoverlap)
+                        {
+                        maxoverlapindex=j;
+                        maxoverlap=abs(SCI(i,j));
+                        }
+		phasetrace(i,maxoverlapindex) = SCI(i,maxoverlapindex)<0 ? -1 : 1;
+		}
+cout <<"Phase trace matrix\n"<<phasetrace<<endl;
+
+//original approach
 if(alignrows||aligncolumns)
 	{
-	NRVec<REAL> phases;
+	NRVec<REAL> phases,oldphases;
 	phases.resize(SCI.nrows());
+	oldphases.resize(SCI.nrows());
+
+//default init old phases
+for(int j=0; j<SCI.ncols(); ++j) oldphases[j]=1;
 
 //apply old phases if available 
 if(useoldphase)
@@ -1230,16 +1252,16 @@ if(useoldphase)
 int f=open("phases.old",O_RDONLY); 
 if(f>=0)
 	{
-	phases.get(f,true,false);
+	oldphases.get(f,true,false);
 	close(f);
-	cout <<"Old phases:\n"<<phases<<endl;
-	if(phases.size() != SCI.ncols() || phases.size() != SCI.nrows()) laerror("size mismatch in phases.old");
-	for(int j=0; j<SCI.ncols(); ++j) for(int i=0; i<SCI.nrows(); ++i) SCI(i,j) *= phases[j];
+	cout <<"Old phases:\n"<<oldphases<<endl;
+	if(oldphases.size() != SCI.ncols() || oldphases.size() != SCI.nrows()) laerror("size mismatch in phases.old");
+	for(int j=0; j<SCI.ncols(); ++j) for(int i=0; i<SCI.nrows(); ++i) SCI(i,j) *= oldphases[j];
 	cout <<"CI overlap patched by old phases\n"<< (aligncolumns? SCI.transpose():SCI);
 	}
-
 }
 
+//determine phases for new state no. i
 	for(int i=0; i<SCI.nrows(); ++i)
 		{
 		REAL maxoverlap = -1;
@@ -1261,11 +1283,16 @@ if(f>=0)
 		else
 			phases[i]= 1;
 		}
+
 	int p=open("phases",O_WRONLY|O_CREAT,0777);
 	if(p<0) laerror("cannot write-open phases");
 	phases.put(p,true);
 	close(p);
 	cout <<"Phases aligned:\n"<<phases<<endl;
+
+	//check old and new approach
+	NRVec<REAL> phases2 = phasetrace * oldphases;
+	if((phases2-phases).norm()>1e-12) cout <<"Warning: new and old phase alignment does not match\n";
 	}
 
 if(aligncolumns) SCI.transposeme();
