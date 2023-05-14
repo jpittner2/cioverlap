@@ -1,0 +1,52 @@
+#!/bin/csh -f
+cat <<!
+#include "version.h"
+#include "la.h"
+#include <time.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+const char gelfand_version[] = 
+!
+echo -n '"'
+echo -n `git describe`
+echo -n ' HEAD commit = '
+set head=`git rev-parse HEAD`
+echo -n $head
+echo -n ' dated '
+echo -n `git show -s --format=%ci $head`
+echo -n ' compiled on ' `date` 'at' `hostname` 'by' `whoami`
+echo -n '"'
+echo ';' 
+
+cat <<!
+using namespace std;
+
+void print_version(int argc, char **argv, ostream &out)
+{
+out <<"Command line: ";
+for(int i=0; i<argc; ++i) out <<argv[i]<<" ";
+out<<endl;
+
+time_t t;
+struct tm *tmp;
+t = time(NULL);
+tmp = localtime(&t);
+char timestamp[128];
+strftime(timestamp,64,"%c %Z",tmp);
+
+char hostname[256];
+gethostname(hostname, 256);
+
+char path[1024];
+path[0]=0;
+readlink("/proc/self/exe", path, 1024);
+
+out <<"Executed as "<<path <<" on "<<timestamp<< " at "<<hostname<<" in "<<get_current_dir_name()<<" by "<<getlogin()<<endl;
+
+out <<"Program version = "<<gelfand_version<<endl;
+
+out <<"LA library version = "<<LA::version<<endl;
+out <<endl;
+}
+!

@@ -18,6 +18,8 @@
 #ifndef _basic_h
 #define _basic_h
 
+#include "version.h"
+
 #include <complex>
 #include <iostream>
 

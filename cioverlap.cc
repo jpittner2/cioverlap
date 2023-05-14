@@ -1105,6 +1105,8 @@ cout.setf(ios::fixed);
 //cout.setf(ios::scientific);
     cout.precision(12);
 
+print_version(argc,argv,cout);
+
 bool SMO_only=false;
 if(argc>1  && !strcmp(argv[1],"-S"))
         {
