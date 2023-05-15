@@ -40,6 +40,7 @@ AM_CXXFLAGS += -fpermissive
 
 LIBS += $(FLIBS) $(FCLIBS) $(MKLLIB) $(NLOPTLIB) $(LIBERTY) $(STATICOPT)
 
-version.cc: get_git_version
+.PHONY: always
+version.cc: always
 	./get_git_version >version.cc
 
