@@ -87,13 +87,14 @@ AC_SUBST([CLAPACKOPT])
 fi
 
 
-#check for NLOPT library
-AC_CHECK_LIB([nlopt], [cobyla], [NLOPTLIB="-lnlopt" NLOPTOPT="-DUSE_NLOPT"],[
-	echo NLOPT library not found, COBYLA optimizer not available
-	])
-AC_SUBST([NLOPTOPT])
-AC_SUBST([NLOPTLIB])
-
+##switched off - only needed in an unused modification of genccsd
+##check for NLOPT library
+#AC_CHECK_LIB([nlopt], [cobyla], [NLOPTLIB="-lnlopt" NLOPTOPT="-DUSE_NLOPT"],[
+#	echo NLOPT library not found, COBYLA optimizer not available
+#	])
+#AC_SUBST([NLOPTOPT])
+#AC_SUBST([NLOPTLIB])
+#
 
 
 #process options
