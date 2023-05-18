@@ -1263,6 +1263,26 @@ if(f>=0)
 	}
 }
 
+//determine "new" phases which will make the diagonal positive, just for correct derivative couplings calculation
+//they will then be 'forgotten' and the true new phases determined based on off-diagonal overlap
+{
+NRMat<REAL>  SCI2(SCI);
+SCI2.copyonwrite();
+NRVec<REAL> diagonalphases;
+diagonalphases.resize(SCI2.nrows());
+for(int i=0; i<SCI2.nrows(); ++i)
+	{
+	if(SCI2(i,i)<0)
+		{
+		diagonalphases[i]= -1;
+                for(int j=0; j<SCI2.ncols(); ++j) SCI2(i,j) *= -1;
+		}
+	else diagonalphases[i]= 1;
+	}
+cout <<"\nCI overlap aligned by diagonal for TD couplings:\n"<<SCI2<<endl;
+cout <<"Phases aligned by diagonal for TD couplings:\n"<<diagonalphases<<endl;
+}
+
 //determine phases for new state no. i
 	for(int i=0; i<SCI.nrows(); ++i)
 		{
