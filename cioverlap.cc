@@ -1265,9 +1265,26 @@ if(f>=0)
 
 //determine "new" phases which will make the diagonal positive, just for correct derivative couplings calculation
 //they will then be 'forgotten' and the true new phases determined based on off-diagonal overlap
-{
+//For this purpose we also keep old phases which were previously determined by the diagonal approach to be consistent
+//This is done only in a single step immediately following the step where diagonal and offdiagonal phase alignment 
+//gave different results
 NRMat<REAL>  SCI2(SCI);
 SCI2.copyonwrite();
+{
+NRVec<REAL> oldphasediff;
+int f=open("phasediff",O_RDONLY);
+if(f>=0)
+        {
+        oldphasediff.get(f,true,false);
+        close(f);
+	unlink("phasediff");
+        cout <<"Old phase diff:\n"<<oldphasediff<<endl;
+        if(oldphasediff.size() != SCI2.ncols() || oldphasediff.size() != SCI2.nrows()) laerror("size mismatch in phasediff");
+        for(int j=0; j<SCI2.ncols(); ++j) for(int i=0; i<SCI2.nrows(); ++i) SCI2(i,j) *= oldphasediff[j];
+        cout <<"CI overlap patched by old phasediff\n"<< (aligncolumns? SCI2.transpose():SCI2);
+        }
+}
+
 NRVec<REAL> diagonalphases;
 diagonalphases.resize(SCI2.nrows());
 for(int i=0; i<SCI2.nrows(); ++i)
@@ -1281,9 +1298,9 @@ for(int i=0; i<SCI2.nrows(); ++i)
 	}
 cout <<"\nCI overlap aligned by diagonal for TD couplings:\n"<<SCI2<<endl;
 cout <<"Phases aligned by diagonal for TD couplings:\n"<<diagonalphases<<endl;
-}
 
 //determine phases for new state no. i
+bool storephasediff=false;
 	for(int i=0; i<SCI.nrows(); ++i)
 		{
 		REAL maxoverlap = -1;
@@ -1294,7 +1311,11 @@ cout <<"Phases aligned by diagonal for TD couplings:\n"<<diagonalphases<<endl;
 			maxoverlap=abs(SCI(i,j));
 			}
 
-		if(i!=maxoverlapindex) cout <<"Note: state character exchanged, phase based on off-diagonal overlap: "<<i<<" -> "<<maxoverlapindex<<endl;
+		if(i!=maxoverlapindex) 
+			{
+			cout <<"Note: state character exchanged, phase based on off-diagonal overlap: "<<i<<" -> "<<maxoverlapindex<<endl;
+			storephasediff=true;
+			}
 	
 		//if(SCI(i,i)<0) changed to have positive not the diagonal, but the maximal overlap
 		if(SCI(i,maxoverlapindex)<0)
@@ -1311,6 +1332,19 @@ cout <<"Phases aligned by diagonal for TD couplings:\n"<<diagonalphases<<endl;
 	phases.put(p,true);
 	close(p);
 	cout <<"Phases aligned:\n"<<phases<<endl;
+
+	if(storephasediff)
+		{
+		NRVec<REAL> phasediff = diagonalphases;
+		phasediff *= phases;
+		int p=open("phasesdiff",O_WRONLY|O_CREAT|O_TRUNC,0777);
+        	if(p<0) laerror("cannot write-open phasesdiff");
+        	phasediff.put(p,true);
+        	close(p);
+        	cout <<"Phases difference:\n"<<phases<<endl;
+		}
+	else
+		unlink("phasesdiff");
 
 	//check old and new approach
 	NRVec<REAL> phases2 = phasetrace * oldphases;
