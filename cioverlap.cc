@@ -1337,14 +1337,14 @@ bool storephasediff=false;
 		{
 		NRVec<REAL> phasediff = diagonalphases;
 		phasediff *= phases;
-		int p=open("phasesdiff",O_WRONLY|O_CREAT|O_TRUNC,0777);
-        	if(p<0) laerror("cannot write-open phasesdiff");
+		int p=open("phasediff",O_WRONLY|O_CREAT|O_TRUNC,0777);
+        	if(p<0) laerror("cannot write-open phasediff");
         	phasediff.put(p,true);
         	close(p);
         	cout <<"Phases difference:\n"<<phases<<endl;
 		}
 	else
-		unlink("phasesdiff");
+		unlink("phasediff");
 
 	//check old and new approach
 	NRVec<REAL> phases2 = phasetrace * oldphases;
