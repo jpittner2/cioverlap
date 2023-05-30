@@ -1335,13 +1335,13 @@ bool storephasediff=false;
 
 	if(storephasediff)
 		{
-		NRVec<REAL> phasediff = diagonalphases;
-		phasediff *= phases;
+		NRVec<REAL> phasediff(diagonalphases.size());
+		for(int i=0; i<phasediff.size(); ++i) phasediff[i] =  diagonalphases[i] * phases[i];
 		int p=open("phasediff",O_WRONLY|O_CREAT|O_TRUNC,0777);
         	if(p<0) laerror("cannot write-open phasediff");
         	phasediff.put(p,true);
         	close(p);
-        	cout <<"Phases difference:\n"<<phases<<endl;
+        	cout <<"Phases difference:\n"<<phasediff<<endl;
 		}
 	else
 		unlink("phasediff");
