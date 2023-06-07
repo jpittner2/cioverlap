@@ -1154,6 +1154,12 @@ if(argc>1  && !strcmp(argv[1],"-o"))
         --argc; ++argv;
         }
 
+REAL oldphasediff_threshold = 0.02;
+if(argc>2 && !strcmp(argv[1],"-T"))
+        {
+        sscanf(argv[2],"%lf",&oldphasediff_threshold);
+        argc -=2; argv+=2;
+        }
 
 
 REAL screeningthr=0.; 
@@ -1272,12 +1278,15 @@ NRMat<REAL>  SCI2(SCI);
 SCI2.copyonwrite();
 {
 NRVec<REAL> oldphasediff;
+NRVec<int> oldphasepair;
 int f=open("phasediff",O_RDONLY);
 if(f>=0)
         {
-        oldphasediff.get(f,true,false);
+        oldphasediff.get(f,true);
+	oldphasepair.get(f,true);
         close(f);
-	unlink("phasediff");
+	//delete phasediff file after the overlap of critical states falls below threshold
+	if(fabs(SCI(oldphasepair[0],oldphasepair[1]))+fabs(SCI(oldphasepair[1],oldphasepair[0])) < 2.*oldphasediff_threshold) unlink("phasediff");
         cout <<"Old phase diff:\n"<<oldphasediff<<endl;
         if(oldphasediff.size() != SCI2.ncols() || oldphasediff.size() != SCI2.nrows()) laerror("size mismatch in phasediff");
         for(int j=0; j<SCI2.ncols(); ++j) for(int i=0; i<SCI2.nrows(); ++i) SCI2(i,j) *= oldphasediff[j];
@@ -1300,6 +1309,7 @@ cout <<"\nCI overlap aligned by diagonal for TD couplings:\n"<<SCI2<<endl;
 cout <<"Phases aligned by diagonal for TD couplings:\n"<<diagonalphases<<endl;
 
 //determine phases for new state no. i
+NRVec<int> phasepair(2);
 bool storephasediff=false;
 	for(int i=0; i<SCI.nrows(); ++i)
 		{
@@ -1313,6 +1323,8 @@ bool storephasediff=false;
 
 		if(i!=maxoverlapindex) 
 			{
+			phasepair[0]=i;
+			phasepair[1]=maxoverlapindex;
 			cout <<"Note: state character exchanged, phase based on off-diagonal overlap: "<<i<<" -> "<<maxoverlapindex<<endl;
 			storephasediff=true;
 			}
@@ -1340,11 +1352,10 @@ bool storephasediff=false;
 		int p=open("phasediff",O_WRONLY|O_CREAT|O_TRUNC,0777);
         	if(p<0) laerror("cannot write-open phasediff");
         	phasediff.put(p,true);
+		phasepair.put(p,true);
         	close(p);
         	cout <<"Phases difference:\n"<<phasediff<<endl;
 		}
-	else
-		unlink("phasediff");
 
 	//check old and new approach
 	NRVec<REAL> phases2 = phasetrace * oldphases;
