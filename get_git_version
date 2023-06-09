@@ -40,7 +40,7 @@ gethostname(hostname, 256);
 
 char path[1024];
 path[0]=0;
-readlink("/proc/self/exe", path, 1024);
+ssize_t r=readlink("/proc/self/exe", path, 1024);
 
 out <<"Executed as "<<path <<" on "<<timestamp<< " at "<<hostname<<" in "<<get_current_dir_name()<<" by "<<getlogin()<<endl;
 
