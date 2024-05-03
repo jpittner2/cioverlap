@@ -386,6 +386,7 @@ return(exp(stirfact(x-1.0)));
 #undef MAXFACT
 
 
+/*
 REAL gammln(REAL x)
 {
 bool f;
@@ -402,6 +403,7 @@ if(x<8.0)
         }
 return(stirfact(x-1.0));
 }
+*/
 #undef eps
 
 
