@@ -46,13 +46,15 @@ cout.setf(ios::fixed);
 bool dim=false;
 
 ++argv;
+bool orcaformat=false;
+if(argc>1 && !strcmp(*argv,"--orca")) {orcaformat=true; --argc; ++argv;}
 if(argc>2 && !strcmp(*argv,"-d")) {dim=true; ++argv;}
 
 NRMat<double> a;
 cin>>a;
 int f=open(*argv,O_CREAT|O_TRUNC|O_WRONLY,0666);
 if(f<0) {cerr<<"Cannot open "<<*argv<<endl; laerror("cannot open file");}
-a.put(f,dim);
+a.put(f,dim,false,orcaformat);
 close(f);
 
 }

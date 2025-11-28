@@ -49,6 +49,9 @@ off64_t offset=0;
 int fortransequential=0;
 int skip=0;
 ++argv;
+
+bool orcaformat=false;
+if(argc>1 && !strcmp(*argv,"--orca")) {orcaformat=true; --argc; ++argv;}
 if(argc>2 && !strcmp(*argv,"-f")) {fortransequential=1; sscanf(*++argv,"%d",&skip); ++argv;}
 if(argc>2 && !strcmp(*argv,"-o")) {sscanf(*++argv,"%ld",&offset); ++argv;}
 if(argc>3 && !strcmp(*argv,"-d")) {sscanf(*++argv,"%d",&dim); sscanf(*++argv,"%d",&dim2); ++argv;}
@@ -71,7 +74,7 @@ if(fortransequential)
 	if(sizeof(uint32_t)!=read(f,&label1,sizeof(uint32_t))) laerror("cannot read fortran starting label of target record");
 	}
 if(offset) {if((off_t) -1 == lseek64(f, offset, SEEK_SET))  laerror("seek error in -o");;}
-a.get(f,dim==0);
+a.get(f,dim==0,false,orcaformat);
 close(f);
 cout <<a;
 
