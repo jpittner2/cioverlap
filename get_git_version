@@ -1,4 +1,4 @@
-#!/bin/csh -f
+#!/bin/bash
 cat <<!
 #include "version.h"
 #include "la.h"
