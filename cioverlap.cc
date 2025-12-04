@@ -1305,7 +1305,7 @@ for(int i=0; i<SCI2.nrows(); ++i)
 		}
 	else diagonalphases[i]= 1;
 	}
-cout <<"\nCI overlap aligned by diagonal for TD couplings:\n"<<SCI2<<endl;
+cout <<"\nCI overlap aligned by diagonal for TD couplings:\n"<<(aligncolumns? SCI2.transpose():SCI2)<<endl;
 cout <<"Phases aligned by diagonal for TD couplings:\n"<<diagonalphases<<endl;
 
 //determine phases for new state no. i
