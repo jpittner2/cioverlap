@@ -1207,6 +1207,22 @@ if(argc>(uhf?5:3) && !strcmp(argv[1],"-A"))
 		}
         }
 
+bool computenormalized = false;
+if(argc>1  && !strcmp(argv[1],"-N"))
+        {
+        computenormalized = true;
+        --argc; ++argv;
+        }
+
+
+bool computelog = false;
+if(argc>1  && !strcmp(argv[1],"-L"))
+        {
+	computelog = true;
+        --argc; ++argv;
+        }
+
+
 
 cout << "Number of (not frozen) inactive orbitals = "<<inactive<<endl;
 cout << "Excitation rank threshold = "<<excitrank<<endl;
@@ -1368,6 +1384,22 @@ cout << "CPU time "<< (clock()-clock0)/CLOCKS_PER_SEC<<endl;
 
 cout << "CI overlap matrix\n";
 cout << SCI;
+
+if(computenormalized)
+	{
+	NRSMat<REAL> SS(SCI.transpose()*SCI);
+	NRMat<REAL> SCInorm = SCI * sqrtinv(SS);
+	cout << "Orthonormalized CI overlap matrix\n";
+        cout << SCInorm; 
+	}
+
+if(computelog)
+	{
+	if(!alignrows && !aligncolumns) cout<<"Warning: without phase alignment the overlap may not be positive definite and log() might fail\n";
+	NRMat<REAL> SCIlog = log(SCI);
+	cout << "Logarithm of the CI overlap matrix\n";
+	cout << SCIlog;
+	}
 }
 
 
