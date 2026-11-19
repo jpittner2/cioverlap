@@ -42,5 +42,5 @@ LIBS += $(FLIBS) $(FCLIBS) $(MKLLIB) $(NLOPTLIB) $(LIBERTY) $(STATICOPT)
 
 .PHONY: always
 version.cc: always
-	./get_git_version >version.cc
+	./get_git_version $(DEBUGOPT) >version.cc
 

@@ -73,11 +73,6 @@ AC_CHECK_LIB([gsl -lgslcblas], [gsl_sf_zeta],, [
         exit
         ])
 
-AC_CHECK_LIB([la], [_findme],, [
-	echo "ERROR: LA not found!  You have to install the LA library (http://www.pittnerovi.com/la)"
-	exit	
-	])
-
 #optional
 
 if test $mkl_present == 0
@@ -127,21 +122,35 @@ STATICOPT=""
 AC_ARG_ENABLE([static],[  --enable-static to generate statically linked executables [[default=no]]],
 	[case "${enableval}" in
      no) ;;
-     yes) STATICOPT="-static -ldl -lstdc++ -lz -lpthread $(LIBERTY) -z muldefs" ;;
+     yes) STATICOPT="-static -ldl -lstdc++ -lz -lpthread -z muldefs" ;;
      *) AC_MSG_ERROR([bad value ${enableval} for --enable-static]) ;;
      esac],
  ,)
 AC_SUBST([STATICOPT])
 
-DEBUGOPT="-DDEBUG"
-AC_ARG_ENABLE([debug],[  --disable-debug   not to perform some range-checking [[default=yes]]],
+DEBUGOPT=""
+AC_ARG_ENABLE([debug],[  --enable-debug   to perform range-checking etc. and link with libla_debug instead of libla [[default=no]]],
     [case "${enableval}" in
-     yes) ;;
-     no) DEBUGOPT="" ;;
+     yes) DEBUGOPT="-DDEBUG" ;;
+     no) ;;
      *) AC_MSG_ERROR([bad value ${enableval} for --enable-debug]) ;;
      esac],
  ,)
 AC_SUBST([DEBUGOPT])
+
+#link with the LA library built with the same DEBUG setting (libla_debug or libla)
+if test -n "$DEBUGOPT"
+then
+AC_CHECK_LIB([la_debug], [_findme],, [
+	echo "ERROR: LA (libla_debug) not found!  You have to install the LA library configured with --enable-debug (http://www.pittnerovi.com/la)"
+	exit	
+	])
+else
+AC_CHECK_LIB([la], [_findme],, [
+	echo "ERROR: LA not found!  You have to install the LA library (http://www.pittnerovi.com/la)"
+	exit	
+	])
+fi
 
 PROFILEOPT=""
 AC_ARG_ENABLE([profile],[  --enable-profile  to perform performance profiling [[default=no]]],
