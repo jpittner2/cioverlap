@@ -174,6 +174,11 @@ int inactive_occ=0;
 bool uhf=0;
 bool spinflip=0;
 
+int inactive_virt=0;
+//options can be given in any order: repeat until no option is recognized
+for(char **argv0=NULL; argv0!=argv;)
+{
+argv0=argv;
 if(argc>1 && !strcmp(argv[1],"-U"))
         {
 	uhf=1;
@@ -181,7 +186,6 @@ if(argc>1 && !strcmp(argv[1],"-U"))
         }
 if(argc>1 && !strcmp(argv[1],"-S")) {spinflip=1; --argc; ++argv;}
 
-if(uhf&&spinflip) laerror("UHF and SPINFLIP options are incompatible");
 
 
 if(argc>2 && !strcmp(argv[1],"-i"))
@@ -205,12 +209,13 @@ if(argc>2 && !strcmp(argv[1],"-k"))
         number_occ=0;
         }
 
-int inactive_virt=0;
 if(argc>2 && !strcmp(argv[1],"-I"))
         {
         sscanf(argv[2],"%d",&inactive_virt);
         argc -=2; argv+=2;
         }
+}
+if(uhf&&spinflip) laerror("UHF and SPINFLIP options are incompatible");
 
 
 cout.setf(ios::fixed);

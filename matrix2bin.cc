@@ -47,8 +47,13 @@ bool dim=false;
 
 ++argv;
 bool orcaformat=false;
+//options can be given in any order: repeat until no option is recognized
+for(char **argv0=NULL; argv0!=argv;)
+{
+argv0=argv;
 if(argc>1 && !strcmp(*argv,"--orca")) {orcaformat=true; --argc; ++argv;}
-if(argc>2 && !strcmp(*argv,"-d")) {dim=true; ++argv;}
+if(argc>2 && !strcmp(*argv,"-d")) {dim=true; --argc; ++argv;}
+}
 
 NRMat<double> a;
 cin>>a;

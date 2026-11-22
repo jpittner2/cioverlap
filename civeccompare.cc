@@ -99,19 +99,24 @@ if(argc<5)  laerror("civeccompare [-f] [-g] civec1 slaterfile1 civec2 slaterfile
 bool flip1=0;
 bool flip2=0;
 
-if(!strcmp(argv[1],"-f"))
+//options can be given in any order: repeat until no option is recognized
+for(char **argv0=NULL; argv0!=argv;)
+{
+argv0=argv;
+if(argc>=2 && !strcmp(argv[1],"-f"))
 	{
 	flip1=1;
 	++argv;
 	--argc;
 	}
 
-if(!strcmp(argv[1],"-g"))
+if(argc>=2 && !strcmp(argv[1],"-g"))
 	{
 	flip2=1;
 	++argv;
 	--argc;
 	}
+}
 
 if(argc<5)  laerror("civeccompare [-f] [-g] civec1 slaterfile1 civec2 slaterfile2 <freeze1 freeze2 nelec thres");
 

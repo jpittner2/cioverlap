@@ -49,10 +49,15 @@ int fortransequential=0;
 int skip=0;
 ++argv;
 bool orcaformat=false;
+//options can be given in any order: repeat until no option is recognized
+for(char **argv0=NULL; argv0!=argv;)
+{
+argv0=argv;
 if(argc>1 && !strcmp(*argv,"--orca")) {orcaformat=true; --argc; ++argv;}
-if(argc>2 && !strcmp(*argv,"-f")) {fortransequential=1; sscanf(*++argv,"%d",&skip); ++argv;}
-if(argc>2 && !strcmp(*argv,"-o")) {sscanf(*++argv,"%ld",&offset); ++argv;}
-if(argc>2 && !strcmp(*argv,"-d")) {sscanf(*++argv,"%d",&dim); ++argv;}
+if(argc>2 && !strcmp(*argv,"-f")) {fortransequential=1; sscanf(*++argv,"%d",&skip); ++argv; argc-=2;}
+if(argc>2 && !strcmp(*argv,"-o")) {sscanf(*++argv,"%ld",&offset); ++argv; argc-=2;}
+if(argc>2 && !strcmp(*argv,"-d")) {sscanf(*++argv,"%d",&dim); ++argv; argc-=2;}
+}
 
 NRSMat<double> a;
 if(dim>0) a.resize(dim);

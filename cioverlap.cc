@@ -1108,21 +1108,37 @@ cout.setf(ios::fixed);
 print_version(argc,argv,cout);
 
 bool SMO_only=false;
+bool uhf=0;
+char *screening_mask_file=NULL;
+bool alignrows=0;
+bool useoldphase=0;
+bool nooldphase=0; //-o overrides -a and -b in any order
+bool aligncolumns=0;
+REAL oldphasediff_threshold = 0.02;
+REAL screeningthr=0.; 
+int excitrank=3;
+int inactive=0;
+NRMat<int> *activerange=NULL;
+bool computenormalized = false;
+bool computelog = false;
+//options can be given in any order: repeat until no option is recognized
+for(char **argv0=NULL; argv0!=argv;)
+{
+argv0=argv;
 if(argc>1  && !strcmp(argv[1],"-S"))
         {
 	SMO_only=true;
         argc -=1; argv+=1;
         }
 
-bool uhf=0;
 if(argc>1  && !strcmp(argv[1],"-U"))
         {
 	uhf=1;
+	if(activerange) laerror("-U has to be given before -A, which reads 4 numbers with -U and 2 without");
         argc -=1; argv+=1;
         }
 
 
-char *screening_mask_file=NULL;
 if(argc>2  && !strcmp(argv[1],"-s"))
         {
 	screening_mask_file=strdup(argv[2]);
@@ -1131,8 +1147,6 @@ if(argc>2  && !strcmp(argv[1],"-s"))
 
 
 
-bool alignrows=0;
-bool useoldphase=0;
 if(argc>1  && !strcmp(argv[1],"-a"))
         {
 	alignrows=1;
@@ -1140,7 +1154,6 @@ if(argc>1  && !strcmp(argv[1],"-a"))
 	--argc; ++argv;
 	}
 
-bool aligncolumns=0;
 if(argc>1  && !strcmp(argv[1],"-b"))
         {
         aligncolumns=1;
@@ -1150,11 +1163,10 @@ if(argc>1  && !strcmp(argv[1],"-b"))
 
 if(argc>1  && !strcmp(argv[1],"-o"))
         {
-        useoldphase=0;
+        nooldphase=1;
         --argc; ++argv;
         }
 
-REAL oldphasediff_threshold = 0.02;
 if(argc>2 && !strcmp(argv[1],"-T"))
         {
         sscanf(argv[2],"%lf",&oldphasediff_threshold);
@@ -1162,14 +1174,12 @@ if(argc>2 && !strcmp(argv[1],"-T"))
         }
 
 
-REAL screeningthr=0.; 
 if(argc>2 && !strcmp(argv[1],"-t"))
 	{
 	sscanf(argv[2],"%lf",&screeningthr);
 	argc -=2; argv+=2;
 	}
 
-int excitrank=3;
 
 if(argc>2 && !strcmp(argv[1],"-e"))
         {
@@ -1177,14 +1187,12 @@ if(argc>2 && !strcmp(argv[1],"-e"))
         argc -=2; argv+=2;
         }
 
-int inactive=0;
 if(argc>2 && !strcmp(argv[1],"-i"))
         {
         sscanf(argv[2],"%d",&inactive);
         argc -=2; argv+=2;
         }
 
-NRMat<int> *activerange=NULL;
 
 if(argc>(uhf?5:3) && !strcmp(argv[1],"-A"))
         {
@@ -1193,8 +1201,8 @@ if(argc>(uhf?5:3) && !strcmp(argv[1],"-A"))
 		{
 		sscanf(argv[2],"%d",&(*activerange)(0,0));
                 sscanf(argv[3],"%d",&(*activerange)(0,1));
-		sscanf(argv[2],"%d",&(*activerange)(1,0));
-                sscanf(argv[3],"%d",&(*activerange)(1,1));
+		sscanf(argv[4],"%d",&(*activerange)(1,0));
+                sscanf(argv[5],"%d",&(*activerange)(1,1));
 		argc -=5; argv+=5;
 		}
 	else
@@ -1207,7 +1215,6 @@ if(argc>(uhf?5:3) && !strcmp(argv[1],"-A"))
 		}
         }
 
-bool computenormalized = false;
 if(argc>1  && !strcmp(argv[1],"-N"))
         {
         computenormalized = true;
@@ -1215,12 +1222,13 @@ if(argc>1  && !strcmp(argv[1],"-N"))
         }
 
 
-bool computelog = false;
 if(argc>1  && !strcmp(argv[1],"-L"))
         {
 	computelog = true;
         --argc; ++argv;
         }
+}
+if(nooldphase) useoldphase=0;
 
 
 
