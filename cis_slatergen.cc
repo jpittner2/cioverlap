@@ -167,6 +167,7 @@ sigtraceback(SIGSEGV,1);
 sigtraceback(SIGABRT,1);
 sigtraceback(SIGBUS,1);
 sigtraceback(SIGFPE,1);
+print_version(argc,argv,cout);
 
 bool include_occ=1;
 bool number_occ=1;

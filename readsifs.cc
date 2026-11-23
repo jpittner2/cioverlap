@@ -42,6 +42,7 @@ sigtraceback(SIGFPE,1);
 
 cout.setf(ios::fixed);
     cout.precision(12);
+print_version(argc,argv,cout);
 
 if(argc<2) 
 	{
