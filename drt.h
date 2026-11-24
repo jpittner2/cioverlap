@@ -211,6 +211,28 @@ extern int slsort_slbascmp(int i, int j);
 extern int slsort_slbascmp2(int i, int j);
 extern void slsort_slbasswap(int i, int j);
 
+//a Slater determinant expressed by its alpha and beta string
+struct slater_in_strings
+	{
+	lexindex string[2]; //numbers of the alpha and beta string of the determinant in the tables of distinct strings
+	int sign; //parity (+1,-1) of bringing its spinorbitals to the order alpha string, beta string
+	};
+
+//some necessary traits of the non-scalar class to be able to use LA methods
+template<>
+class LA::LA_traits<slater_in_strings> {
+public:
+	static bool is_plaindata() {return true;};
+	static void copyonwrite(slater_in_strings& x) {};
+	typedef REAL normtype;
+};
+
+//split a list of Slater determinants into tables of the distinct alpha (spin 0) and beta (spin 1) strings
+//strings[spin]: nstrings x nelec[spin], orbital numbers >0 in ascending order, rows sorted lexicographically
+//(for no electrons of a spin the table is empty and all determinants have the string number 0)
+//returns for each determinant the numbers of its strings and the sign
+extern NRVec<slater_in_strings> slaterstrings(const slaterbasis &slaters, NRMat<spinorbindex> (&strings)[2]);
+
 //@@@implement generation of DRT with limited excitation level for an external (bottom) part
 
 //@@@implement loop algorithm for two-body coupling constants, in a form suitable for integral-driven Hamilonian build or direct CI

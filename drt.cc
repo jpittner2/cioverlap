@@ -753,6 +753,71 @@ void slsort_slbasswap(int i, int j)
 SPMatindex t=slsort_permbase[i]; slsort_permbase[i]=slsort_permbase[j]; slsort_permbase[j]=t;
 }
 
+//split a list of Slater determinants into tables of the distinct alpha (spin 0) and beta (spin 1) strings
+NRVec<slater_in_strings> slaterstrings(const slaterbasis &slaters, NRMat<spinorbindex> (&strings)[2])
+{
+const lexindex sl=slaters.nrows();
+const int nelec=slaters.ncols();
+if(sl==0||nelec==0) laerror("empty list of determinants in slaterstrings");
+int nel[2]={0,0};
+for(int e=0; e<nelec; ++e) ++nel[slaters(0,e)<0?1:0];
+NRVec<slater_in_strings> r(sl);
+
+//strings of all determinants and the parity of moving the alpha spinorbitals in front of the beta ones and of sorting both strings
+slaterbasis all[2];
+for(int spin=0; spin<2; ++spin) if(nel[spin]) all[spin].resize(sl,nel[spin]);
+for(lexindex i=0; i<sl; ++i)
+	{
+	const spinorbindex *d=slaters[i];
+	int n[2]={0,0};
+	int parity=0;
+	for(int e=0; e<nelec; ++e)
+		{
+		if(d[e]==0) laerror("zero orbital number in slaterstrings");
+		const int spin= d[e]<0?1:0;
+		if(n[spin]==nel[spin]) laerror("different numbers of alpha electrons in slaterstrings");
+		all[spin](i,n[spin]++) = spin? -d[e]:d[e];
+		if(!spin) parity += n[1];
+		}
+	for(int spin=0; spin<2; ++spin) if(nel[spin])
+		{
+		spinorbindex *s=all[spin][i];
+		for(int e=1; e<nel[spin]; ++e)
+			{
+			for(int g=e; g>0 && s[g-1]>s[g]; --g) {spinorbindex t=s[g]; s[g]=s[g-1]; s[g-1]=t; ++parity;}
+			}
+		for(int e=1; e<nel[spin]; ++e) if(s[e-1]==s[e]) laerror("repeated spinorbital in slaterstrings");
+		}
+	r[i].sign = parity&1? -1:1;
+	}
+
+for(int spin=0; spin<2; ++spin)
+	{
+	if(nel[spin]==0) //a single empty string
+		{
+		strings[spin].resize(0,0);
+		for(lexindex i=0; i<sl; ++i) r[i].string[spin]=0;
+		continue;
+		}
+	NRVec<SPMatindex> perm(sl);
+	for(lexindex i=0; i<sl; ++i) perm[i]=i;
+	slsort_sldetbase=&all[spin];
+	slsort_permbase=&perm[0];
+	slsort_nelectrons=nel[spin];
+	genqsort(0,(int)sl-1,slsort_slbascmp,slsort_slbasswap);
+	//number the distinct strings, perm is overwritten by their first occurences
+	lexindex nstr=0;
+	for(lexindex k=0; k<sl; ++k)
+		{
+		if(k==0 || compareslaterdet(nel[spin],all[spin][perm[k]],all[spin][perm[nstr-1]])) perm[nstr++]=perm[k];
+		r[perm[k]].string[spin]=nstr-1;
+		}
+	strings[spin].resize(nstr,nel[spin]);
+	for(lexindex k=0; k<nstr; ++k) memcpy(strings[spin][k],all[spin][perm[k]],nel[spin]*sizeof(spinorbindex));
+	}
+return r;
+}
+
 template<typename T>
 const NRVec<T> inversepermutation(const NRVec<T> &p, const T offset=0)
 {
