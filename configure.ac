@@ -41,13 +41,31 @@ then
         MKLOPT="-DHAS_MKL"
         AC_SUBST([MKLOPT])
 else
-        echo "MKL LIBRARY OR HEADER NOT FOUND, will try ATLAS next!"
+        echo "MKL LIBRARY OR HEADER NOT FOUND, will try OpenBLAS next!"
+fi
+
+# OpenBLAS (with LAPACK and CBLAS included) is preferred if MKL is not present, as in the LA library
+openblas_present=0
+AC_ARG_WITH([openblas],[  --without-openblas  do not use OpenBLAS even if found (use ATLAS or reference BLAS)],[],[with_openblas=yes])
+if test $mkl_present == 0 -a "${with_openblas}" != no
+then
+AC_CHECK_LIB([openblas], [dgeev_], [AC_CHECK_LIB([openblas], [cblas_dgemm], [openblas_present=1])])
+fi
+if test $openblas_present == 1
+then
+	echo "OPENBLAS FOUND"
+	LIBS="-lopenblas $LIBS"
+	CLAPACKOPT=-DNONCLAPACK
+	AC_SUBST([CLAPACKOPT])
+	AC_CHECK_HEADER([cblas.h],,[CBLASOPT=-DNONCBLAS], AC_INCLUDES_DEFAULT)
+	AC_SUBST([CBLASOPT])
+else
+	echo "OPENBLAS NOT FOUND OR NOT USED, will try ATLAS next!"
 fi
 
 
-
 # Checks for libraries in this order
-if test $mkl_present == 0
+if test $mkl_present == 0 -a $openblas_present == 0
 then
 AC_CHECK_LIB([atlas], [ATL_zgemv],, [
         echo "ATLAS not found, I hope you are using some other (more) efficient BLAS!"
@@ -68,14 +86,30 @@ AC_CHECK_LIB([lapack], [dgeev_],, [
 fi
 #no mkl
 
+#GSL takes the CBLAS from MKL, OpenBLAS or libcblas when there is one;
+#libgslcblas in front of them would override their cblas routines by the slow ones
+if test $mkl_present == 1
+then
+AC_CHECK_LIB([gsl], [gsl_sf_zeta],, [
+        echo ERROR: GSL not found! You have to install GNU GSL library
+        exit
+        ],[$MKLLIB])
+elif test $openblas_present == 1 -o -z "$CBLASOPT"
+then
+AC_CHECK_LIB([gsl], [gsl_sf_zeta],, [
+        echo ERROR: GSL not found! You have to install GNU GSL library
+        exit
+        ])
+else
 AC_CHECK_LIB([gsl -lgslcblas], [gsl_sf_zeta],, [
         echo ERROR: GSL not found! You have to install GNU GSL library
         exit
         ])
+fi
 
 #optional
 
-if test $mkl_present == 0
+if test $mkl_present == 0 -a $openblas_present == 0
 then
 AC_CHECK_LIB([lapack], [clapack_dgesv], , [CLAPACKOPT=-DNONCLAPACK])
 AC_SUBST([CLAPACKOPT])
