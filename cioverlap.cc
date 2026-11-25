@@ -1647,7 +1647,7 @@ if(nooldphase) useoldphase=0;
 cout << "Number of (not frozen) inactive orbitals = "<<inactive<<endl;
 cout << "Excitation rank threshold = "<<excitrank<<endl;
 cout << "Screening threshold = "<<screeningthr<<endl;
-if(method<0||method>2) laerror("illegal algorithm in the -m option (3 is not implemented yet)");
+if(method<0||method>2) laerror("illegal algorithm in the -m option");
 if(method==1) cout <<"Algorithm with tables of alpha and beta strings (-m 1): the options -t, -e, -A and -i are ignored\n";
 if(method==2) cout <<"Closed formulas for CIS-type and spin-flip wave functions (-m 2): the options -t, -e, -A and -i are used only if it falls back to -m 0\n";
 
