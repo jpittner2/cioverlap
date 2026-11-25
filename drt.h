@@ -225,6 +225,9 @@ public:
 	static bool is_plaindata() {return true;};
 	static void copyonwrite(slater_in_strings& x) {};
 	typedef REAL normtype;
+	//binary put and get of NRVec<slater_in_strings>: the struct is three 4-byte integers
+	static void multiput(size_t n, int fd, const slater_in_strings *x, bool dimensions=0) {LA_traits<int>::multiput(3*n,fd,(const int *)x,dimensions);}
+	static void multiget(size_t n, int fd, slater_in_strings *x, bool dimensions=0) {LA_traits<int>::multiget(3*n,fd,(int *)x,dimensions);}
 };
 
 //split a list of Slater determinants into tables of the distinct alpha (spin 0) and beta (spin 1) strings

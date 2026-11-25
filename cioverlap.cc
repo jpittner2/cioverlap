@@ -503,6 +503,49 @@ return r;
 }
 
 
+//slaterstrings() with its result kept in slaterstringsfile: the strings depend only on the Slater basis, which stays the same
+//along a trajectory, so that they are computed in the first step only (like excitlistfile of -m 0)
+//the file starts with the number of determinants, the number of electrons and a checksum of the Slater basis;
+//a file which does not belong to the present Slater basis or is unfinished is replaced with a warning
+static NRVec<slater_in_strings> cachedslaterstrings(const slaterbasis &slaters, NRMat<spinorbindex> (&strings)[2])
+{
+const lexindex sl=slaters.nrows();
+const int nelec=slaters.ncols();
+unsigned long long header[3]={sl,(unsigned long long)nelec,14695981039346656037ULL}; //the checksum is FNV-1a
+for(lexindex k=0; k<sl; ++k)
+	{
+	const spinorbindex *s=slaters[k];
+	for(int e=0; e<nelec; ++e) header[2]=(header[2]^(unsigned short)s[e])*1099511628211ULL;
+	}
+int f=open("slaterstringsfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(f<0) {perror("cannot open slaterstringsfile");laerror("IO error");}
+NRVec<slater_in_strings> ds;
+unsigned long long h[3];
+const ssize_t r=read(f,h,sizeof(h));
+if(r==(ssize_t)sizeof(h) && h[0]==header[0] && h[1]==header[1] && h[2]==header[2])
+	{
+	strings[0].get(f,true);
+	strings[1].get(f,true);
+	ds.get(f,true);
+	cout <<"Strings of the determinants read from slaterstringsfile"<<endl;
+	}
+else
+	{
+	if(r!=0) cout <<"WARNING: slaterstringsfile does not belong to the present slaterfile or is unfinished, it is replaced"<<endl;
+	ds=slaterstrings(slaters,strings);
+	//the header is written as the last item, an interrupted write thus leaves a file which is recognized as unfinished
+	h[0]=h[1]=h[2]=0;
+	if(lseek(f,0,SEEK_SET)!=0 || ftruncate(f,0) || write(f,h,sizeof(h))!=(ssize_t)sizeof(h)) laerror("write error in slaterstringsfile");
+	strings[0].put(f,true);
+	strings[1].put(f,true);
+	ds.put(f,true);
+	if(lseek(f,0,SEEK_SET)!=0 || write(f,header,sizeof(header))!=(ssize_t)sizeof(header)) laerror("write error in slaterstringsfile");
+	cout <<"Strings of the determinants stored in slaterstringsfile"<<endl;
+	}
+close(f);
+return ds;
+}
+
+
 //overlap of the CI vectors by means of the tables of factors for pairs of alpha and beta strings (-m 1), any wave function
 //S_IJ = sum_k d_Ik sign_k sum_a' Fa(a_k,a') W_J(b_k,a'), W_J(b,a') = sum_{l with alpha string a'} Fb(b,b_l) sign_l d'_Jl
 static NRMat<REAL> CIoverlap_strings(const NRMat<REAL> &brasl, const NRMat<REAL> &ketsl, const NRMat<REAL> (&Smo)[2], const slaterbasis &slaters, const int ncore, const NRVec<SPMatindex> *slperm)
@@ -510,7 +553,7 @@ static NRMat<REAL> CIoverlap_strings(const NRMat<REAL> &brasl, const NRMat<REAL>
 const lexindex sl=slaters.nrows();
 clock_t t0=clock();
 NRMat<spinorbindex> strings[2];
-const NRVec<slater_in_strings> ds=slaterstrings(slaters,strings);
+const NRVec<slater_in_strings> ds=cachedslaterstrings(slaters,strings);
 const NRMat<REAL> Fa=stringfactors(Smo[0],strings[0],ncore);
 NRMat<REAL> Fbt=stringfactors(Smo[1],strings[1],ncore);
 Fbt.transposeme(); //rows are needed contiguous for the ket strings
@@ -634,7 +677,7 @@ const lexindex sl=slaters.nrows();
 const int norb=Smo[0].nrows();
 clock_t t0=clock();
 NRMat<spinorbindex> strings[2];
-const NRVec<slater_in_strings> ds=slaterstrings(slaters,strings);
+const NRVec<slater_in_strings> ds=cachedslaterstrings(slaters,strings);
 NRVec<int> weight[2];
 for(int spin=0; spin<2; ++spin)
 	{
@@ -858,7 +901,9 @@ Smo[0].resize(motot,motot);
 Smo[1].resize(motot,motot);
 {
 NRMat<REAL> Sao12=Sraw.submatrix(0,ao-1,ao,2*ao-1);
+#if 0
 cout <<"test Sao12\n"<<Sao12;
+#endif
 NRMat<REAL> tmp;
 for(int spin=0; spin<2; ++spin)
 	{
@@ -874,7 +919,9 @@ Smo[1]= (Smo[1]+Smo[1].transpose())*.5;
 
 for(int spin=0; spin<2; ++spin)
 	{
+#if 0
 	cout <<"test Smo["<<spin<<"]\n"<<Smo[spin];
+#endif
 	char name[64];
 	sprintf(name,"SMO.%d",spin);
 	ofstream file;
@@ -910,6 +957,7 @@ bool needpermute[2];
 needpermute[0]=false;
 needpermute[1]=false;
 NRVec<int> bra2ketperm[2];
+#if 0 //the application of the permutation is switched off (see the end of this block), so the mapping is not computed either
 NRVec<int> bra2ket[2];
 bra2ket[0].resize(motot);
 bra2ket[1].resize(motot);
@@ -991,6 +1039,7 @@ cout <<"needpermute["<<spin<<"] "<<needpermute[spin]<<endl;
 cout <<"application of the permutation has been switched off, since typically the determinants from permuted orbitals are outside of the CI space anyway\n";
 needpermute[0]=false;
 needpermute[1]=false;
+#endif
 
 //read the slater basis into memory
 cout << "Slater basis dimensions are "<<sl<<" "<<nelec<<endl;
@@ -1474,6 +1523,9 @@ return SCI;
 
 int main(int argc, char **argv)
 {
+//without the synchronization with C stdio the long formatted input of the matrices from cin is several times faster
+//(stdio locks at every character as soon as the threads of the BLAS exist); no C stdio is used on stdin and stdout here
+ios::sync_with_stdio(false);
 sigtraceback(SIGSEGV,1);
 sigtraceback(SIGABRT,1);
 sigtraceback(SIGBUS,1);
@@ -1620,6 +1672,8 @@ if(argc>1  && !strcmp(argv[1],"-h"))
 	cout <<"Usage: cioverlap [options] [type] <input\n";
 	cout <<"type: 0 (default) wave functions in Slater determinants, 1 in GUGA CSFs (Gelfand pattern at the beginning of the input)\n";
 	cout <<"files: slaterfile (type 0), eivectors1 (bras), eivectors2 (kets)\n";
+	cout <<"files made in the first step and reused later (remove them when the list of determinants changes): excitlistfile (-m 0),\n";
+	cout <<"           slaterstringsfile (-m 1 and 2; it is checked against the slaterfile and replaced if it does not belong to it)\n";
 	cout <<"input: nbas ncore ndisc nelec (type 0) or nbas ncore ndisc (type 1), AO overlap of the doubled molecule, bra MO coefficients, ket MO coefficients\n";
 	cout <<"options (in any order):\n";
 	cout <<"-m n       algorithm: 0 pairs of determinants with screening (default), 1 tables of alpha and beta strings (no screening),\n";
