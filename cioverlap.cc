@@ -65,6 +65,7 @@
 #undef DEBUG3
 
 #include <cstdlib>
+#include <map>
 #include <cmath>
 
 template<class MAT>
@@ -438,10 +439,20 @@ Ssl.add(itrue,ktrue,dd);
 }
 
 
-//table of the determinants of the MO overlaps for all pairs of strings of one spin (rows bra strings, columns ket strings)
+//factors of one spin: determinants of the MO overlaps of pairs of strings (bra string, ket string)
 //the frozen core orbitals and the orbitals common to all strings are eliminated by the pivot transform,
 //so that only determinants of the dimension of the remaining orbitals of a string are computed
-static NRMat<REAL> stringfactors(const NRMat<REAL> &Smo, const NRMat<spinorbindex> &strings, const int ncore)
+struct stringfactors
+	{
+	NRMat<REAL> S; //MO overlaps after the pivot transform with respect to the eliminated orbitals
+	REAL det0; //determinant of the overlap block of the eliminated orbitals
+	NRMat<int> rest; //the remaining orbitals of each string (no columns if there are none)
+	NRVec<int> sign; //parity of moving the eliminated orbitals of each string in front of the remaining ones
+	stringfactors(const NRMat<REAL> &Smo, const NRMat<spinorbindex> &strings, const int ncore);
+	void block(const int *rows, const int nrows, const int *cols, const int ncols, NRMat<REAL> &f) const; //f(i,j) for the strings rows[i] and cols[j]
+	};
+
+stringfactors::stringfactors(const NRMat<REAL> &Smo, const NRMat<spinorbindex> &strings, const int ncore)
 {
 const int nstr=strings.nrows();
 const int nel=strings.ncols();
@@ -462,19 +473,14 @@ for(int o=0; o<ncore; ++o) common[o]=o;
 int j=ncore;
 for(int o=ncore; o<norb; ++o) if(count[o]==nstr && nstr>0) common[j++]=o;
 }
-REAL det0=1.;
-const NRMat<REAL> S = ncommon? pivot_transform(Smo,common,common,&det0) : Smo;
+det0=1.;
+S= ncommon? pivot_transform(Smo,common,common,&det0) : Smo;
 
 //the remaining orbitals of each string and the parity of moving the common ones in front of them
 const int nrest=nel-(ncommon-ncore);
-if(nstr==0 || nrest==0) //a single string made of common orbitals only
-	{
-	NRMat<REAL> r(1,1);
-	r(0,0)=det0;
-	return r;
-	}
-NRMat<int> rest(nstr,nrest);
-NRVec<int> sign(nstr);
+if(nstr==0 || nrest==0) return; //a single string made of common orbitals only
+rest.resize(nstr,nrest);
+sign.resize(nstr);
 for(int i=0; i<nstr; ++i)
 	{
 	int n=0;
@@ -486,20 +492,30 @@ for(int i=0; i<nstr; ++i)
 		}
 	sign[i]= parity&1? -1:1;
 	}
+}
 
-NRMat<REAL> r(nstr,nstr);
-NRMat<REAL> w(nrest,nrest);
-for(int i=0; i<nstr; ++i)
+void stringfactors::block(const int *rows, const int nrows, const int *cols, const int ncols, NRMat<REAL> &f) const
+{
+const int nrest=rest.ncols();
+f.resize(nrows,ncols);
+if(nrest==0) //a single string made of the eliminated orbitals only
 	{
-	const int *ri=rest[i];
-	for(int j=0; j<nstr; ++j)
+	for(int i=0; i<nrows; ++i) for(int j=0; j<ncols; ++j) f(i,j)=det0;
+	return;
+	}
+NRMat<REAL> w(nrest,nrest);
+for(int i=0; i<nrows; ++i)
+	{
+	const int *ri=rest[rows[i]];
+	const REAL si=sign[rows[i]]*det0;
+	REAL *fi=f[i];
+	for(int j=0; j<ncols; ++j)
 		{
-		const int *rj=rest[j];
+		const int *rj=rest[cols[j]];
 		for(int k=0; k<nrest; ++k) for(int l=0; l<nrest; ++l) w(k,l)=S(ri[k],rj[l]);
-		r(i,j)=sign[i]*sign[j]*det0*determinant_destroy(w);
+		fi[j]=si*sign[cols[j]]*determinant_destroy(w);
 		}
 	}
-return r;
 }
 
 
@@ -546,42 +562,286 @@ return ds;
 }
 
 
-//overlap of the CI vectors by means of the tables of factors for pairs of alpha and beta strings (-m 1), any wave function
-//S_IJ = sum_k d_Ik sign_k sum_a' Fa(a_k,a') W_J(b_k,a'), W_J(b,a') = sum_{l with alpha string a'} Fb(b,b_l) sign_l d'_Jl
+//classes of strings: two strings of one spin belong to the same class if the determinants combine them with the same set of strings
+//of the other spin, so that the determinants of two classes (alpha, beta) form either a complete block or none
+//(e.g. the strings with 0, 1 and 2 electrons in the external orbitals of MR-CISD)
+//the sets are compared by a checksum only; this is safe, since the blocks are treated as dense matrices padded by zeros,
+//so that classes which are not exact could only cost time and memory
+//cls[spin][string] is the class of the string, ncls[spin] the number of classes
+static void stringclasses(const NRVec<slater_in_strings> &ds, const int nstr[2], NRVec<int> (&cls)[2], int ncls[2])
+{
+for(int spin=0; spin<2; ++spin)
+	{
+	NRVec<unsigned long long> h((unsigned long long)0,nstr[spin]);
+	NRVec<int> count(0,nstr[spin]);
+	for(lexindex k=0; k<(lexindex)ds.size(); ++k)
+		{
+		unsigned long long x=((unsigned long long)ds[k].string[1-spin]+1)*0x9E3779B97F4A7C15ULL;
+		x^=x>>29;
+		x*=0xBF58476D1CE4E5B9ULL;
+		x^=x>>32;
+		h[ds[k].string[spin]]+=x; //independent of the order of the determinants
+		++count[ds[k].string[spin]];
+		}
+	std::map<std::pair<unsigned long long,int>,int> classes;
+	cls[spin].resize(nstr[spin]);
+	for(int i=0; i<nstr[spin]; ++i)
+		{
+		const std::pair<unsigned long long,int> key(h[i],count[i]);
+		std::map<std::pair<unsigned long long,int>,int>::const_iterator c=classes.find(key);
+		if(c==classes.end())
+			{
+			cls[spin][i]=classes.size();
+			classes[key]=cls[spin][i];
+			}
+		else cls[spin][i]=c->second;
+		}
+	ncls[spin]=classes.size();
+	}
+}
+
+
+//largest number of classes of strings of one spin for which the contraction by blocks is used
+#ifndef STRINGS_MAXCLASSES
+#define STRINGS_MAXCLASSES 64
+#endif
+//largest number of elements of the matrices processed at once in the contraction by blocks (a batch of rows of a block of factors)
+#ifndef STRINGS_BATCH
+#define STRINGS_BATCH 4000000
+#endif
+
+//for the bra block (ca,cb) and the ket block (ka,kb) with the numbers of strings nca,ncb,nka,nkb: are the products
+//Fa(ca,ka) D'(ka,kb) and D(ca,cb) Fb(cb,kb) cheaper than D(ca,cb)^T Fa(ca,ka) and Fb(cb,kb) D'(ka,kb)^T?
+static inline bool ketalphafirst(const REAL nca, const REAL ncb, const REAL nka, const REAL nkb)
+{
+return nca*nkb*(nka+ncb) <= nka*ncb*(nkb+nca);
+}
+
+//overlap of the CI vectors by means of the factors for pairs of alpha and beta strings (-m 1), any wave function
+//S_IJ = sum_{a,b,a',b'} D_I(a,b) Fa(a,a') D'_J(a',b') Fb(b,b'), where D(a,b) is the CI coefficient (with the sign) of the determinant
+//made of the alpha string a and the beta string b, or zero if there is no such determinant
+//the strings are divided into classes (see stringclasses), so that D consists of dense blocks; for a block (ca,cb) of the bras and
+//a block (ka,kb) of the kets the contribution is the scalar product either of Fa(ca,ka) D'(ka,kb) with D(ca,cb) Fb(cb,kb)
+//or of D(ca,cb)^T Fa(ca,ka) with Fb(cb,kb) D'(ka,kb)^T, whichever needs less operations
+//each block of the factors thus occurs only in products with the coefficients: it is computed once, in batches of rows, and not stored
+//if the determinants have no such structure (too many classes), the tables of the factors of all pairs of strings are stored and
+//contracted determinant by determinant: W_J(b,a') = sum_{l with alpha string a'} Fb(b,b_l) D'_J(l), S_IJ = sum_k D_I(k) sum_a' Fa(a_k,a') W_J(b_k,a')
 static NRMat<REAL> CIoverlap_strings(const NRMat<REAL> &brasl, const NRMat<REAL> &ketsl, const NRMat<REAL> (&Smo)[2], const slaterbasis &slaters, const int ncore, const NRVec<SPMatindex> *slperm)
 {
 const lexindex sl=slaters.nrows();
+const int nbra=brasl.ncols();
+const int nket=ketsl.ncols();
 clock_t t0=clock();
+clock_t tfactors=0;
 NRMat<spinorbindex> strings[2];
 const NRVec<slater_in_strings> ds=cachedslaterstrings(slaters,strings);
-const NRMat<REAL> Fa=stringfactors(Smo[0],strings[0],ncore);
-NRMat<REAL> Fbt=stringfactors(Smo[1],strings[1],ncore);
-Fbt.transposeme(); //rows are needed contiguous for the ket strings
-const int na=Fa.nrows();
-const int nb=Fbt.nrows();
+const int nstr[2]={strings[0].nrows()?strings[0].nrows():1, strings[1].nrows()?strings[1].nrows():1}; //a spin without electrons has one empty string
+const stringfactors Fa(Smo[0],strings[0],ncore), Fb(Smo[1],strings[1],ncore);
 cout <<"Number of determinants in the wavefunctions = "<<sl<<endl;
-cout <<"Number of distinct alpha and beta strings = "<<na<<" "<<nb<<endl;
-cout <<"string factors CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
-t0=clock();
+cout <<"Number of distinct alpha and beta strings = "<<nstr[0]<<" "<<nstr[1]<<endl;
 
-NRMat<REAL> result(brasl.ncols(),ketsl.ncols());
-NRMat<REAL> Wt(na,nb); //transposed W is accumulated to access the memory contiguously
-NRVec<REAL> x(sl); //in the order of the CI coefficients
-for(int J=0; J<ketsl.ncols(); ++J)
+//classes of the strings, their members and the blocks of determinants
+NRVec<int> cls[2],pos[2];
+NRVec<NRVec<int> > members[2];
+int ncls[2];
+stringclasses(ds,nstr,cls,ncls);
+for(int spin=0; spin<2; ++spin)
 	{
-	Wt.clear();
-	for(lexindex l=0; l<sl; ++l)
+	NRVec<int> n(0,ncls[spin]);
+	for(int i=0; i<nstr[spin]; ++i) ++n[cls[spin][i]];
+	members[spin].resize(ncls[spin]);
+	for(int c=0; c<ncls[spin]; ++c) members[spin][c].resize(n[c]);
+	n.clear();
+	pos[spin].resize(nstr[spin]);
+	for(int i=0; i<nstr[spin]; ++i)
 		{
-		const REAL c=ds[l].sign*ketsl(slperm?(*slperm)[l]:l,J);
-		if(c!=0.) xaxpy(nb,c,Fbt[ds[l].string[1]],1,Wt[ds[l].string[0]],1);
+		const int c=cls[spin][i];
+		pos[spin][i]=n[c];
+		members[spin][c][n[c]++]=i;
 		}
-	const NRMat<REAL> W=Wt.transpose();
-	for(lexindex k=0; k<sl; ++k) x[slperm?(*slperm)[k]:k] = ds[k].sign*xdot(na,Fa[ds[k].string[0]],1,W[ds[k].string[1]],1);
-	NRVec<REAL> s(brasl.ncols());
-	s.gemv(0.,brasl,'t',1.,x);
-	for(int I=0; I<brasl.ncols(); ++I) result(I,J)=s[I];
 	}
-cout <<"contraction CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+NRMat<int> isblock(ncls[0],ncls[1]);
+isblock.clear();
+for(lexindex k=0; k<sl; ++k) isblock(cls[0][ds[k].string[0]],cls[1][ds[k].string[1]])=1;
+int nblocks=0;
+REAL blocksize=0;
+for(int ca=0; ca<ncls[0]; ++ca) for(int cb=0; cb<ncls[1]; ++cb) if(isblock(ca,cb))
+	{
+	++nblocks;
+	blocksize+=(REAL)members[0][ca].size()*members[1][cb].size();
+	}
+
+if(ncls[0]>STRINGS_MAXCLASSES || ncls[1]>STRINGS_MAXCLASSES || blocksize>2.*sl) //no block structure
+	{
+	cout <<"The determinants do not consist of a few blocks of classes of strings, the tables of factors for all pairs of strings are used"<<endl;
+	NRMat<REAL> Fat,Fbt;
+	{
+	NRVec<int> all(nstr[0]>nstr[1]?nstr[0]:nstr[1]);
+	for(int i=0; i<all.size(); ++i) all[i]=i;
+	Fa.block(&all[0],nstr[0],&all[0],nstr[0],Fat);
+	Fb.block(&all[0],nstr[1],&all[0],nstr[1],Fbt);
+	}
+	Fbt.transposeme(); //rows are needed contiguous for the ket strings
+	const int na=nstr[0];
+	const int nb=nstr[1];
+	cout <<"string factors CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+	t0=clock();
+
+	NRMat<REAL> result(nbra,nket);
+	NRMat<REAL> Wt(na,nb); //transposed W is accumulated to access the memory contiguously
+	NRVec<REAL> x(sl); //in the order of the CI coefficients
+	for(int J=0; J<nket; ++J)
+		{
+		Wt.clear();
+		for(lexindex l=0; l<sl; ++l)
+			{
+			const REAL c=ds[l].sign*ketsl(slperm?(*slperm)[l]:l,J);
+			if(c!=0.) xaxpy(nb,c,Fbt[ds[l].string[1]],1,Wt[ds[l].string[0]],1);
+			}
+		const NRMat<REAL> W=Wt.transpose();
+		for(lexindex k=0; k<sl; ++k) x[slperm?(*slperm)[k]:k] = ds[k].sign*xdot(na,Fat[ds[k].string[0]],1,W[ds[k].string[1]],1);
+		NRVec<REAL> s(nbra);
+		s.gemv(0.,brasl,'t',1.,x);
+		for(int I=0; I<nbra; ++I) result(I,J)=s[I];
+		}
+	cout <<"contraction CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+	return result;
+	}
+cout <<"Number of classes of alpha and beta strings = "<<ncls[0]<<" "<<ncls[1]<<", blocks of determinants = "<<nblocks<<endl;
+
+//the coefficients with the signs in the blocks: D[0] bras, D[1] kets, index (block, state)
+#define BLOCK(ca,cb) ((ca)*ncls[1]+(cb))
+NRVec<NRMat<REAL> > D[2];
+for(int bk=0; bk<2; ++bk)
+	{
+	const NRMat<REAL> &v= bk?ketsl:brasl;
+	const int n=v.ncols();
+	D[bk].resize(ncls[0]*ncls[1]*n);
+	for(int ca=0; ca<ncls[0]; ++ca) for(int cb=0; cb<ncls[1]; ++cb) if(isblock(ca,cb)) for(int I=0; I<n; ++I)
+		{
+		D[bk][BLOCK(ca,cb)*n+I].resize(members[0][ca].size(),members[1][cb].size());
+		D[bk][BLOCK(ca,cb)*n+I].clear();
+		}
+	for(lexindex k=0; k<sl; ++k)
+		{
+		const lexindex kk= slperm?(*slperm)[k]:k;
+		const int a=ds[k].string[0];
+		const int b=ds[k].string[1];
+		for(int I=0; I<n; ++I) D[bk][BLOCK(cls[0][a],cls[1][b])*n+I](pos[0][a],pos[1][b]) += ds[k].sign*v(kk,I);
+		}
+	}
+
+//products of the beta factors with the coefficients, stored:
+//V(ca,cb,kb) = D(ca,cb) Fb(cb,kb) for the bras, Ht(ka,kb,cb) = Fb(cb,kb) D'(ka,kb)^T for the kets
+#define VINDEX(ca,cb,kb,I) (((BLOCK(ca,cb))*ncls[1]+(kb))*nbra+(I))
+#define HINDEX(ka,kb,cb,J) (((BLOCK(ka,kb))*ncls[1]+(cb))*nket+(J))
+#define NA(c) members[0][c].size()
+#define NB(c) members[1][c].size()
+NRVec<NRMat<REAL> > V(ncls[0]*ncls[1]*ncls[1]*nbra), Ht(ncls[0]*ncls[1]*ncls[1]*nket);
+NRMat<REAL> f;
+for(int cb=0; cb<ncls[1]; ++cb) for(int kb=0; kb<ncls[1]; ++kb)
+	{
+	NRVec<int> needv(0,ncls[0]), needh(0,ncls[0]);
+	int maxdim=NB(kb);
+	bool needed=false;
+	for(int ca=0; ca<ncls[0]; ++ca) if(isblock(ca,cb)) for(int ka=0; ka<ncls[0]; ++ka) if(isblock(ka,kb))
+		{
+		needed=true;
+		if(ketalphafirst(NA(ca),NB(cb),NA(ka),NB(kb))) {needv[ca]=1; if(NA(ca)>maxdim) maxdim=NA(ca);}
+		else {needh[ka]=1; if(NA(ka)>maxdim) maxdim=NA(ka);}
+		}
+	for(int ca=0; ca<ncls[0]; ++ca) if(needv[ca]) for(int I=0; I<nbra; ++I)
+		{
+		V[VINDEX(ca,cb,kb,I)].resize(NA(ca),NB(kb));
+		V[VINDEX(ca,cb,kb,I)].clear();
+		}
+	if(!needed) continue;
+	for(int ka=0; ka<ncls[0]; ++ka) if(needh[ka]) for(int J=0; J<nket; ++J) Ht[HINDEX(ka,kb,cb,J)].resize(NB(cb),NA(ka));
+	const NRVec<int> &rows=members[1][cb];
+	const NRVec<int> &cols=members[1][kb];
+	const int batch= STRINGS_BATCH/maxdim>0 ? STRINGS_BATCH/maxdim : 1;
+	for(int r0=0; r0<rows.size(); r0+=batch)
+		{
+		const int nr= rows.size()-r0<batch ? rows.size()-r0 : batch;
+		clock_t t1=clock();
+		Fb.block(&rows[r0],nr,&cols[0],cols.size(),f);
+		tfactors+=clock()-t1;
+		for(int ca=0; ca<ncls[0]; ++ca) if(needv[ca]) for(int I=0; I<nbra; ++I)
+			{
+			const NRMat<REAL> d=D[0][BLOCK(ca,cb)*nbra+I].submatrix(0,NA(ca)-1,r0,r0+nr-1);
+			V[VINDEX(ca,cb,kb,I)].gemm(1.,d,'n',f,'n',1.);
+			}
+		for(int ka=0; ka<ncls[0]; ++ka) if(needh[ka]) for(int J=0; J<nket; ++J)
+			{
+			NRMat<REAL> h(nr,NA(ka));
+			h.gemm(0.,f,'n',D[1][BLOCK(ka,kb)*nket+J],'t',1.);
+			Ht[HINDEX(ka,kb,cb,J)].storesubmatrix(r0,0,h);
+			}
+		}
+	}
+
+//products of the alpha factors with the coefficients and the scalar products with the stored ones:
+//T(ca,ka,kb) = Fa(ca,ka) D'(ka,kb) with V(ca,cb,kb), Et(ca,ka,cb) = D(ca,cb)^T Fa(ca,ka) with Ht(ka,kb,cb)
+NRMat<REAL> result(nbra,nket);
+result.clear();
+for(int ca=0; ca<ncls[0]; ++ca) for(int ka=0; ka<ncls[0]; ++ka)
+	{
+	NRVec<int> needt(0,ncls[1]), neede(0,ncls[1]);
+	int maxdim=NA(ka);
+	bool needed=false;
+	for(int cb=0; cb<ncls[1]; ++cb) if(isblock(ca,cb)) for(int kb=0; kb<ncls[1]; ++kb) if(isblock(ka,kb))
+		{
+		needed=true;
+		if(ketalphafirst(NA(ca),NB(cb),NA(ka),NB(kb))) {needt[kb]=1; if(NB(kb)>maxdim) maxdim=NB(kb);}
+		else {neede[cb]=1; if(NB(cb)>maxdim) maxdim=NB(cb);}
+		}
+	if(!needed) continue;
+	NRVec<NRMat<REAL> > Et(ncls[1]*nbra);
+	for(int cb=0; cb<ncls[1]; ++cb) if(neede[cb]) for(int I=0; I<nbra; ++I)
+		{
+		Et[cb*nbra+I].resize(NB(cb),NA(ka));
+		Et[cb*nbra+I].clear();
+		}
+	const NRVec<int> &rows=members[0][ca];
+	const NRVec<int> &cols=members[0][ka];
+	const int batch= STRINGS_BATCH/maxdim>0 ? STRINGS_BATCH/maxdim : 1;
+	for(int r0=0; r0<rows.size(); r0+=batch)
+		{
+		const int nr= rows.size()-r0<batch ? rows.size()-r0 : batch;
+		clock_t t1=clock();
+		Fa.block(&rows[r0],nr,&cols[0],cols.size(),f);
+		tfactors+=clock()-t1;
+		for(int kb=0; kb<ncls[1]; ++kb) if(needt[kb]) for(int J=0; J<nket; ++J)
+			{
+			NRMat<REAL> t(nr,NB(kb));
+			t.gemm(0.,f,'n',D[1][BLOCK(ka,kb)*nket+J],'n',1.);
+			for(int cb=0; cb<ncls[1]; ++cb) if(isblock(ca,cb) && ketalphafirst(NA(ca),NB(cb),NA(ka),NB(kb))) for(int I=0; I<nbra; ++I)
+				{
+				const NRMat<REAL> &v=V[VINDEX(ca,cb,kb,I)];
+				result(I,J) += xdot(nr*NB(kb),t[0],1,v[r0],1);
+				}
+			}
+		for(int cb=0; cb<ncls[1]; ++cb) if(neede[cb]) for(int I=0; I<nbra; ++I)
+			{
+			const NRMat<REAL> d=D[0][BLOCK(ca,cb)*nbra+I].submatrix(r0,r0+nr-1,0,NB(cb)-1);
+			Et[cb*nbra+I].gemm(1.,d,'t',f,'n',1.);
+			}
+		}
+	for(int cb=0; cb<ncls[1]; ++cb) if(neede[cb]) for(int kb=0; kb<ncls[1]; ++kb) if(isblock(ka,kb) && !ketalphafirst(NA(ca),NB(cb),NA(ka),NB(kb)))
+		for(int I=0; I<nbra; ++I) for(int J=0; J<nket; ++J)
+			{
+			const NRMat<REAL> &e=Et[cb*nbra+I];
+			const NRMat<REAL> &h=Ht[HINDEX(ka,kb,cb,J)];
+			for(int r=0; r<NB(cb); ++r) result(I,J) += xdot(NA(ka),e[r],1,h[r],1);
+			}
+	}
+#undef BLOCK
+#undef VINDEX
+#undef HINDEX
+#undef NA
+#undef NB
+cout <<"string factors CPU time "<<(1.*tfactors)/CLOCKS_PER_SEC<<endl;
+cout <<"contraction CPU time "<<(1.*clock()-t0-tfactors)/CLOCKS_PER_SEC<<endl;
 return result;
 }
 
