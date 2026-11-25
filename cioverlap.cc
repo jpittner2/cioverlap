@@ -22,6 +22,16 @@
 //UHF version now available
 //NO particular order of determinants is assumed - all dets are listed in Slaterfile and CI coefficients
 //in matching order are in the input
+//
+//-m selects the algorithm (notes and references in doc/cioverlap.tex):
+//0 the original one: loop over pairs of determinants with screening (-t, -e, -A) and precomputed elimination of inactive orbitals (-i)
+//1 string tables: the determinants are split into distinct alpha and beta strings, the determinant of the MO overlaps is computed
+//  once for each pair of strings (frozen core orbitals and orbitals common to all strings are eliminated beforehand)
+//  and the tables are contracted with the CI vectors; no screening, any wave function
+//2 closed formulas for CIS-type wave functions (single replacements in one spin from a common reference) and for spin-flip lists
+//  (one electron removed from one spin and added to the other): no determinants for pairs of strings, only matrix products
+//  if the overlap block of the reference orbitals is ill-conditioned (the reference changed its character between the geometries),
+//  a warning is printed and the overlap is computed by 1 if its tables are not too large, otherwise by 0
 
 #undef oldversion
 
@@ -428,6 +438,350 @@ Ssl.add(itrue,ktrue,dd);
 }
 
 
+//table of the determinants of the MO overlaps for all pairs of strings of one spin (rows bra strings, columns ket strings)
+//the frozen core orbitals and the orbitals common to all strings are eliminated by the pivot transform,
+//so that only determinants of the dimension of the remaining orbitals of a string are computed
+static NRMat<REAL> stringfactors(const NRMat<REAL> &Smo, const NRMat<spinorbindex> &strings, const int ncore)
+{
+const int nstr=strings.nrows();
+const int nel=strings.ncols();
+const int norb=Smo.nrows();
+
+//orbitals common to all strings (orbital number o in a string is the MO number o-1, the frozen core MOs come first)
+NRVec<int> count(0,norb);
+for(int i=0; i<nstr; ++i) for(int e=0; e<nel; ++e)
+	{
+	if(strings(i,e)<=ncore || strings(i,e)>norb) laerror("orbital number in slaterfile out of range");
+	++count[strings(i,e)-1];
+	}
+int ncommon=ncore;
+for(int o=ncore; o<norb; ++o) if(count[o]==nstr && nstr>0) ++ncommon;
+NRVec<int> common(ncommon);
+for(int o=0; o<ncore; ++o) common[o]=o;
+{
+int j=ncore;
+for(int o=ncore; o<norb; ++o) if(count[o]==nstr && nstr>0) common[j++]=o;
+}
+REAL det0=1.;
+const NRMat<REAL> S = ncommon? pivot_transform(Smo,common,common,&det0) : Smo;
+
+//the remaining orbitals of each string and the parity of moving the common ones in front of them
+const int nrest=nel-(ncommon-ncore);
+if(nstr==0 || nrest==0) //a single string made of common orbitals only
+	{
+	NRMat<REAL> r(1,1);
+	r(0,0)=det0;
+	return r;
+	}
+NRMat<int> rest(nstr,nrest);
+NRVec<int> sign(nstr);
+for(int i=0; i<nstr; ++i)
+	{
+	int n=0;
+	int parity=0;
+	for(int e=0; e<nel; ++e)
+		{
+		const int o=strings(i,e)-1;
+		if(count[o]==nstr) parity+=n; else rest(i,n++)=o;
+		}
+	sign[i]= parity&1? -1:1;
+	}
+
+NRMat<REAL> r(nstr,nstr);
+NRMat<REAL> w(nrest,nrest);
+for(int i=0; i<nstr; ++i)
+	{
+	const int *ri=rest[i];
+	for(int j=0; j<nstr; ++j)
+		{
+		const int *rj=rest[j];
+		for(int k=0; k<nrest; ++k) for(int l=0; l<nrest; ++l) w(k,l)=S(ri[k],rj[l]);
+		r(i,j)=sign[i]*sign[j]*det0*determinant_destroy(w);
+		}
+	}
+return r;
+}
+
+
+//overlap of the CI vectors by means of the tables of factors for pairs of alpha and beta strings (-m 1), any wave function
+//S_IJ = sum_k d_Ik sign_k sum_a' Fa(a_k,a') W_J(b_k,a'), W_J(b,a') = sum_{l with alpha string a'} Fb(b,b_l) sign_l d'_Jl
+static NRMat<REAL> CIoverlap_strings(const NRMat<REAL> &brasl, const NRMat<REAL> &ketsl, const NRMat<REAL> (&Smo)[2], const slaterbasis &slaters, const int ncore, const NRVec<SPMatindex> *slperm)
+{
+const lexindex sl=slaters.nrows();
+clock_t t0=clock();
+NRMat<spinorbindex> strings[2];
+const NRVec<slater_in_strings> ds=slaterstrings(slaters,strings);
+const NRMat<REAL> Fa=stringfactors(Smo[0],strings[0],ncore);
+NRMat<REAL> Fbt=stringfactors(Smo[1],strings[1],ncore);
+Fbt.transposeme(); //rows are needed contiguous for the ket strings
+const int na=Fa.nrows();
+const int nb=Fbt.nrows();
+cout <<"Number of determinants in the wavefunctions = "<<sl<<endl;
+cout <<"Number of distinct alpha and beta strings = "<<na<<" "<<nb<<endl;
+cout <<"string factors CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+t0=clock();
+
+NRMat<REAL> result(brasl.ncols(),ketsl.ncols());
+NRMat<REAL> Wt(na,nb); //transposed W is accumulated to access the memory contiguously
+NRVec<REAL> x(sl); //in the order of the CI coefficients
+for(int J=0; J<ketsl.ncols(); ++J)
+	{
+	Wt.clear();
+	for(lexindex l=0; l<sl; ++l)
+		{
+		const REAL c=ds[l].sign*ketsl(slperm?(*slperm)[l]:l,J);
+		if(c!=0.) xaxpy(nb,c,Fbt[ds[l].string[1]],1,Wt[ds[l].string[0]],1);
+		}
+	const NRMat<REAL> W=Wt.transpose();
+	for(lexindex k=0; k<sl; ++k) x[slperm?(*slperm)[k]:k] = ds[k].sign*xdot(na,Fa[ds[k].string[0]],1,W[ds[k].string[1]],1);
+	NRVec<REAL> s(brasl.ncols());
+	s.gemv(0.,brasl,'t',1.,x);
+	for(int I=0; I<brasl.ncols(); ++I) result(I,J)=s[I];
+	}
+cout <<"contraction CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+return result;
+}
+
+
+//largest condition number of the overlap block of the reference orbitals accepted by -m 2
+//(when only one spin block is ill-conditioned, the error of the closed formulas is about 2e-16 times the condition number)
+#ifndef CIS_MAXCOND
+#define CIS_MAXCOND 1e6
+#endif
+//-m 2 falls back to -m 1 only if the two tables of -m 1 together have at most this number of elements (1 GB), otherwise to -m 0
+#ifndef CIS_MAXTABLES
+#define CIS_MAXTABLES 125000000.
+#endif
+
+//for -m 2: describe the strings of one spin as a set of reference orbitals with at most one hole and at most one particle
+//kind 0: the reference are the most occupied orbitals (the strings are single replacements), 1: the orbitals common to all strings
+//(one particle added), -1: all orbitals which occur (one hole); the frozen core orbitals always belong to the reference
+//weight: number of determinants with each string; ref, virt: MO numbers (from 0) of the reference and of the other orbitals
+//hp(i,0), hp(i,1): position of the hole in ref and of the particle in virt for string i (-1 if none)
+//hp(i,2): parity of the sorted string with respect to the hole moved behind the reference orbitals and the particle appended
+//(for a replacement the same as the particle put in the place of the hole)
+//returns false if the strings are not of this form
+static bool holesparticles(const NRMat<spinorbindex> &strings, const NRVec<int> &weight, const int kind, const int ncore, const int norb, NRVec<int> &ref, NRVec<int> &virt, NRMat<int> &hp)
+{
+const int nstr=strings.nrows();
+const int nel=strings.ncols();
+NRVec<int> count(0,norb), common(0,norb);
+for(int i=0; i<nstr; ++i) for(int e=0; e<nel; ++e)
+	{
+	const int o=strings(i,e)-1;
+	if(o<ncore || o>=norb) laerror("orbital number in slaterfile out of range");
+	count[o]+=weight[i];
+	++common[o];
+	}
+NRVec<char> isref((char)0,norb);
+int nref=0;
+if(kind==0) //the nel most occupied orbitals, the lower one of equally occupied
+	{
+	if(nel>norb-ncore) laerror("more electrons than orbitals");
+	for(int e=0; e<nel; ++e)
+		{
+		int best= -1;
+		for(int o=ncore; o<norb; ++o) if(!isref[o] && (best<0 || count[o]>count[best])) best=o;
+		isref[best]=1;
+		++nref;
+		}
+	}
+else for(int o=ncore; o<norb; ++o) if(kind>0 ? (nstr>0 && common[o]==nstr) : common[o]>0) {isref[o]=1; ++nref;}
+if(nref!=nel-kind) return false;
+
+ref.resize(ncore+nref);
+virt.resize(norb-ncore-nref);
+NRVec<int> pos(norb); //position in ref or in virt
+{
+int r=0,v=0;
+for(int o=0; o<norb; ++o) if(o<ncore||isref[o]) {pos[o]=r; ref[r++]=o;} else {pos[o]=v; virt[v++]=o;}
+}
+hp.resize(nstr?nstr:1,3);
+if(nstr==0) {hp(0,0)= -1; hp(0,1)= -1; hp(0,2)=1; return true;} //the empty string
+
+NRVec<char> occ((char)0,norb);
+for(int i=0; i<nstr; ++i)
+	{
+	int nh=0,np=0,parity=0;
+	hp(i,0)= -1;
+	hp(i,1)= -1;
+	for(int e=0; e<nel; ++e) occ[strings(i,e)-1]=1;
+	for(int r=ncore; r<ref.size(); ++r) if(!occ[ref[r]]) {++nh; hp(i,0)=r; parity+=ref.size()-1-r;} //reference orbitals above the hole
+	for(int e=0; e<nel; ++e)
+		{
+		const int o=strings(i,e)-1;
+		occ[o]=0;
+		if(!isref[o]) {++np; hp(i,1)=pos[o]; parity+=nel-1-e;} //reference orbitals of the string above the particle
+		}
+	if(nh>1||np>1) return false;
+	hp(i,2)= parity&1? -1:1;
+	}
+return true;
+}
+
+
+//overlap of CIS-type wave functions and of spin-flip wave functions by closed formulas (-m 2)
+//with the pivot transform of the MO overlaps with respect to the reference orbitals o (v are the other orbitals),
+//M=s_oo^-1, X=s_vo M, Y=M s_ov, Sigma=s_vv-s_vo M s_ov, D=det s_oo, the determinant of the overlaps of two strings is
+//D for reference-reference, D X_vi for (i->v)-reference, D Y_jw for reference-(j->w), D (X_vi Y_jw + M_ji Sigma_vw) for (i->v)-(j->w),
+//D Sigma_vw for strings with a particle v, w added and D M_ji for strings with a hole i, j (signs in holesparticles)
+//CIS: S_IJ = Da Db [(c0_I + x_I)(c0'_J + y_J) + sum_spin Tr(C_I^T M^T C'_J Sigma^T)], x_I = sum_spin Tr(C_I X), y_J = sum_spin Tr(C'_J^T Y)
+//spin-flip: S_IJ = Dp Dh Tr(C_I^T M_h^T C'_J Sigma_p^T), h is the spin with the hole and p the spin with the particle
+//if s_oo is ill-conditioned, nothing is computed and method is changed to 1 or 0 for the caller to use that algorithm
+static NRMat<REAL> CIoverlap_cis(const NRMat<REAL> &brasl, const NRMat<REAL> &ketsl, const NRMat<REAL> (&Smo)[2], const slaterbasis &slaters, const int ncore, const NRVec<SPMatindex> *slperm, int &method)
+{
+const lexindex sl=slaters.nrows();
+const int norb=Smo[0].nrows();
+clock_t t0=clock();
+NRMat<spinorbindex> strings[2];
+const NRVec<slater_in_strings> ds=slaterstrings(slaters,strings);
+NRVec<int> weight[2];
+for(int spin=0; spin<2; ++spin)
+	{
+	weight[spin].resize(strings[spin].nrows()?strings[spin].nrows():1);
+	weight[spin].clear();
+	for(lexindex k=0; k<sl; ++k) ++weight[spin][ds[k].string[spin]];
+	}
+
+//recognize the kind of the wave functions
+NRVec<int> ref[2],virt[2];
+NRMat<int> hp[2];
+int kind[2]={0,0};
+bool ok=holesparticles(strings[0],weight[0],0,ncore,norb,ref[0],virt[0],hp[0]) && holesparticles(strings[1],weight[1],0,ncore,norb,ref[1],virt[1],hp[1]);
+if(ok) for(lexindex k=0; k<sl; ++k) if(hp[0](ds[k].string[0],0)>=0 && hp[1](ds[k].string[1],0)>=0) {ok=false; break;} //both spins excited
+for(int pspin=0; pspin<2 && !ok; ++pspin) //spin-flip, pspin is the spin with the particle
+	{
+	kind[pspin]=1;
+	kind[1-pspin]= -1;
+	ok=holesparticles(strings[0],weight[0],kind[0],ncore,norb,ref[0],virt[0],hp[0]) && holesparticles(strings[1],weight[1],kind[1],ncore,norb,ref[1],virt[1],hp[1]);
+	}
+if(!ok) laerror("-m 2: the determinants are neither single replacements from one reference nor a spin-flip list, use -m 1");
+const bool spinflip= kind[0]!=0;
+cout <<"Number of determinants in the wavefunctions = "<<sl<<endl;
+cout <<"Number of distinct alpha and beta strings = "<<weight[0].size()<<" "<<weight[1].size()<<endl;
+if(spinflip) cout <<"Spin-flip wave functions, the particle has spin "<<(kind[0]>0?"alpha":"beta")<<endl;
+else cout <<"CIS-type wave functions"<<endl;
+
+//the formulas need a well-conditioned overlap block of the reference orbitals
+for(int spin=0; spin<2; ++spin) if(ref[spin].size() && virt[spin].size())
+	{
+	const REAL cond=CondNumber(Smo[spin].submatrix(ref[spin],ref[spin]),'1');
+	if(!(cond<=CIS_MAXCOND))
+		{
+		method= (REAL)weight[0].size()*weight[0].size()+(REAL)weight[1].size()*weight[1].size() <= CIS_MAXTABLES ? 1:0;
+		char buf[32];
+		sprintf(buf,"%.1e",cond);
+		cout <<"WARNING: -m 2: the overlap block of the reference "<<(spin?"beta":"alpha")<<" orbitals is ill-conditioned (condition number "<<buf<<"), the overlap is computed by -m "<<method<<endl;
+		return NRMat<REAL>();
+		}
+	}
+
+//pivot transforms of the MO overlaps
+REAL det=1.;
+NRMat<REAL> M[2],Xt[2],Y[2],Sigma[2];
+for(int spin=0; spin<2; ++spin)
+	{
+	if(ref[spin].size()==0 || virt[spin].size()==0) continue; //no electrons or no other orbitals: nothing to contract
+	REAL d;
+	const NRMat<REAL> P=pivot_transform(Smo[spin],ref[spin],ref[spin],&d);
+	det*=d;
+	M[spin]=P.submatrix(ref[spin],ref[spin]);
+	Sigma[spin]=P.submatrix(virt[spin],virt[spin]);
+	if(!spinflip)
+		{
+		Xt[spin]=P.submatrix(virt[spin],ref[spin]).transpose();
+		Y[spin]=P.submatrix(ref[spin],virt[spin]);
+		Y[spin]*= -1.;
+		}
+	}
+for(int spin=0; spin<2; ++spin) if(ref[spin].size() && virt[spin].size()==0) det*=determinant(Smo[spin]); //all orbitals occupied
+
+//channels of the contraction: CIS has one for each spin, spin-flip a single one with the hole in hspin and the particle in pspin
+const int nchannel= spinflip?1:2;
+const int pspin= kind[1]>0?1:0;
+const int hspin= spinflip?1-pspin:0;
+int nh[2],np[2]; //dimensions of the coefficient matrices
+bool active[2];
+for(int c=0; c<nchannel; ++c)
+	{
+	nh[c]=ref[spinflip?hspin:c].size();
+	np[c]=virt[spinflip?pspin:c].size();
+	active[c]= nh[c]>0 && np[c]>0;
+	}
+
+//coefficients of the reference determinant and matrices of the coefficients C(hole,particle) with the signs
+const int nbra=brasl.ncols();
+const int nket=ketsl.ncols();
+NRVec<REAL> c0[2];
+NRVec<NRMat<REAL> > C[2][2]; //[bra or ket][channel]
+for(int bk=0; bk<2; ++bk)
+	{
+	const NRMat<REAL> &v= bk?ketsl:brasl;
+	c0[bk].resize(v.ncols());
+	c0[bk].clear();
+	for(int c=0; c<nchannel; ++c) if(active[c])
+		{
+		C[bk][c].resize(v.ncols());
+		for(int I=0; I<v.ncols(); ++I) {C[bk][c][I].resize(nh[c],np[c]); C[bk][c][I].clear();}
+		}
+	for(lexindex k=0; k<sl; ++k)
+		{
+		const lexindex kk= slperm?(*slperm)[k]:k;
+		const int a=ds[k].string[0];
+		const int b=ds[k].string[1];
+		if(spinflip)
+			{
+			const int sa= hspin?b:a; //string with the hole
+			const int sb= hspin?a:b; //string with the particle
+			const REAL sign=ds[k].sign*hp[hspin](sa,2)*hp[pspin](sb,2);
+			for(int I=0; I<v.ncols(); ++I) C[bk][0][I](hp[hspin](sa,0),hp[pspin](sb,1)) += sign*v(kk,I);
+			}
+		else if(hp[0](a,0)>=0)
+			{
+			const REAL sign=ds[k].sign*hp[0](a,2);
+			for(int I=0; I<v.ncols(); ++I) C[bk][0][I](hp[0](a,0),hp[0](a,1)) += sign*v(kk,I);
+			}
+		else if(hp[1](b,0)>=0)
+			{
+			const REAL sign=ds[k].sign*hp[1](b,2);
+			for(int I=0; I<v.ncols(); ++I) C[bk][1][I](hp[1](b,0),hp[1](b,1)) += sign*v(kk,I);
+			}
+		else for(int I=0; I<v.ncols(); ++I) c0[bk][I] += ds[k].sign*v(kk,I);
+		}
+	}
+
+NRMat<REAL> result(nbra,nket);
+result.clear();
+NRVec<REAL> x(nbra);
+x.clear();
+if(!spinflip) for(int I=0; I<nbra; ++I)
+	{
+	x[I]=c0[0][I];
+	for(int c=0; c<2; ++c) if(active[c]) x[I] += C[0][c][I].dot(Xt[c]);
+	}
+for(int J=0; J<nket; ++J)
+	{
+	REAL y=0;
+	if(!spinflip)
+		{
+		y=c0[1][J];
+		for(int c=0; c<2; ++c) if(active[c]) y += C[1][c][J].dot(Y[c]);
+		for(int I=0; I<nbra; ++I) result(I,J)=x[I]*y;
+		}
+	for(int c=0; c<nchannel; ++c) if(active[c])
+		{
+		NRMat<REAL> tmp(nh[c],np[c]), G(nh[c],np[c]);
+		tmp.gemm(0.,M[spinflip?hspin:c],'t',C[1][c][J],'n',1.);
+		G.gemm(0.,tmp,'n',Sigma[spinflip?pspin:c],'t',1.);
+		for(int I=0; I<nbra; ++I) result(I,J) += C[0][c][I].dot(G);
+		}
+	}
+result*=det;
+cout <<"closed formula CPU time "<<(1.*clock()-t0)/CLOCKS_PER_SEC<<endl;
+return result;
+}
+
+
 //suitable for small cis, we do not care much about memory needs, just try not to really waste
 //all paths go to this routine
 
@@ -454,7 +808,8 @@ NRMat<REAL> CIoverlap_slater(
 	NRMat<int> *activerange=NULL,
 	int inactive=0, //for performance improving precompute a constant part of the determinants 
 	NRMat<int> *screening_mask = NULL,
-	bool SMO_only=false
+	bool SMO_only=false,
+	int method=0 //0 pairs of determinants with screening, 1 string tables, 2 closed formulas for CIS and spin-flip
 	) 
 {
 
@@ -692,6 +1047,27 @@ if(slaters.checkzero()) laerror("malformed slaterfile encountered, perhaps cipc 
 cout <<"slater basis "<<slaters<<endl;
 #endif
 
+if(method==1||method==2) //string tables or closed formulas instead of pairs of determinants
+	{
+	if(inversedorbitals) laerror("-m 1 and -m 2 are not implemented for the inversed order of orbitals");
+	NRVec<SPMatindex> slperm;
+	if(permuteslvectors)
+		{
+		lseek(slaterpermfile,0,SEEK_SET);
+		slperm.get(slaterpermfile,true);
+		if(sl!= (lexindex)slperm.size()) laerror("inconsistent slaterpermfile");
+		}
+	NRMat<REAL> result;
+	if(method==2) result=CIoverlap_cis(brasl,ketsl,Smo,slaters,ncore,permuteslvectors?&slperm:NULL,method); //may change method to 1 or 0
+	if(method==1) result=CIoverlap_strings(brasl,ketsl,Smo,slaters,ncore,permuteslvectors?&slperm:NULL);
+	if(method)
+		{
+		if(screening_mask) for(int i=0; i<result.nrows(); ++i) for(int j=0; j<result.ncols(); ++j) if((*screening_mask)(i,j) == 0) result(i,j)=0;
+		return result;
+		}
+	if(truncation>=0) make_excitlist=true; //the pairs of determinants need the list which was not prepared for -m 2
+	}
+
 //precompute and store in a file a list giving all determinants to consider from given one in the Ssl computation
 //Note: symmetry of non-neglected Ssl entries is not in general present, if the bra2ket permutation has cycles longer than two
 
@@ -908,13 +1284,16 @@ NRMat<REAL> CIoverlap(
 	NRMat<int> *activerange=NULL,
 	int inactive=0,
 	NRMat<int> *screening_mask = NULL,
-	bool SMO_only=false
+	bool SMO_only=false,
+	int method=0
 	) 
 {
 //generate and save, or read from files Slater basis and transformation matrix
 //this computation can be done only once and remains constant
 lexindex ci=d.cisize();
 NRMat<REAL> brasl, ketsl;
+if(!SMO_only) //with -S only the MO overlaps are computed in CIoverlap_slater
+{
 SparseMat<REAL> citrafo;
 if(generate_trafo)
 	{
@@ -932,13 +1311,14 @@ else
 brasl=citrafo*bras;
 ketsl=citrafo*kets;
 citrafo.resize(0,0); //free memory
+}
 
-return CIoverlap_slater(uhf,brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,screeningthr,activerange,inactive,screening_mask,SMO_only);
+return CIoverlap_slater(uhf,brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlistfile,d.electrons(),d.orbnum(),ncore,ndiscarded,make_excitlist,truncation,inversedorbitals,slaterorder,false,-1,screeningthr,activerange,inactive,screening_mask,SMO_only,method);
 }
 
 
 
-NRMat<REAL> docigugaoverlap(bool uhf, REAL screeningthr, int excitrank, NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL,bool SMO_only=false)
+NRMat<REAL> docigugaoverlap(bool uhf, REAL screeningthr, int excitrank, NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL,bool SMO_only=false,int method=0)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -972,7 +1352,7 @@ kets.get(f,true,true);
 close(f);
 }
 
-NRMat<int> *screening_mask;
+NRMat<int> *screening_mask=NULL;
 if(!SMO_only) screening_mask = read_screening_mask(screening_mask_file,bras.ncols(), kets.ncols());
 
 NRMat<REAL> Sraw; //this is in AO basis 
@@ -984,7 +1364,7 @@ if(uhf) cin >> braLCAO[1]; else  braLCAO[1] = braLCAO[0];
 cin >> ketLCAO[0];
 if(uhf) cin >> ketLCAO[1]; else ketLCAO[1] = ketLCAO[0];
 
-NRMat<REAL> SCI = CIoverlap(uhf, bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr,activerange,inactive,screening_mask);
+NRMat<REAL> SCI = CIoverlap(uhf, bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr,activerange,inactive,screening_mask,SMO_only,method);
 
 close(slaterfile);
 close(excitlistfile);
@@ -996,7 +1376,7 @@ return SCI;
 
 
 
-NRMat<REAL> docislateroverlap(bool uhf, REAL screeningthr, int excitrank,NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL, bool SMO_only=false)
+NRMat<REAL> docislateroverlap(bool uhf, REAL screeningthr, int excitrank,NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL, bool SMO_only=false, int method=0)
 {
 
 //NOTE: ncore are only such core orbitals which are not included in slaterfile
@@ -1074,7 +1454,7 @@ if(uhf) cin >> ketLCAO[1]; else ketLCAO[1] = ketLCAO[0];
 
 
 bool make_excitlist=true;
-if(SMO_only) make_excitlist=false;
+if(SMO_only||method) make_excitlist=false;
 else
 {
 struct stat64 buf;
@@ -1083,7 +1463,7 @@ if(buf.st_size>0) make_excitlist=false;
 }
 
 
-NRMat<REAL> SCI = CIoverlap_slater(uhf, bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,false /*we do not need lexical order now*/,slaterpermfile,screeningthr,activerange,inactive,screening_mask,SMO_only);
+NRMat<REAL> SCI = CIoverlap_slater(uhf, bras, kets, Sraw, braLCAO, ketLCAO, slaterfile, excitlistfile, nelec, nactive, ncore, ndisc, make_excitlist, excitrank,inverseorb,slaterorder,false /*we do not need lexical order now*/,slaterpermfile,screeningthr,activerange,inactive,screening_mask,SMO_only,method);
 
 close(slaterfile);
 close(slaterpermfile);
@@ -1121,6 +1501,7 @@ int inactive=0;
 NRMat<int> *activerange=NULL;
 bool computenormalized = false;
 bool computelog = false;
+int method=0;
 //options can be given in any order: repeat until no option is recognized
 for(char **argv0=NULL; argv0!=argv;)
 {
@@ -1227,6 +1608,37 @@ if(argc>1  && !strcmp(argv[1],"-L"))
 	computelog = true;
         --argc; ++argv;
         }
+
+if(argc>2 && !strcmp(argv[1],"-m"))
+        {
+        sscanf(argv[2],"%d",&method);
+        argc -=2; argv+=2;
+        }
+
+if(argc>1  && !strcmp(argv[1],"-h"))
+        {
+	cout <<"Usage: cioverlap [options] [type] <input\n";
+	cout <<"type: 0 (default) wave functions in Slater determinants, 1 in GUGA CSFs (Gelfand pattern at the beginning of the input)\n";
+	cout <<"files: slaterfile (type 0), eivectors1 (bras), eivectors2 (kets)\n";
+	cout <<"input: nbas ncore ndisc nelec (type 0) or nbas ncore ndisc (type 1), AO overlap of the doubled molecule, bra MO coefficients, ket MO coefficients\n";
+	cout <<"options (in any order):\n";
+	cout <<"-m n       algorithm: 0 pairs of determinants with screening (default), 1 tables of alpha and beta strings (no screening),\n";
+	cout <<"           2 closed formulas for CIS-type and spin-flip wave functions (no screening); if the overlap of the reference orbitals\n";
+	cout <<"           is ill-conditioned, a warning is printed and 1 is used when its tables fit in 1 GB, otherwise 0\n";
+	cout <<"-t thr     neglect pairs of determinants with products of CI coefficients below thr (-m 0 only)\n";
+	cout <<"-e n       neglect pairs of determinants differing in more than n spinorbitals, default 3, negative = no restriction (-m 0 only)\n";
+	cout <<"-A i j     range of active orbitals where a different occupation does not count for -e, with -U (given before) i j for alpha and for beta (-m 0 only)\n";
+	cout <<"-i n       number of doubly occupied inactive (not frozen) orbitals whose elimination is precomputed (-m 0 only)\n";
+	cout <<"-U         unrestricted MOs (alpha and beta MO coefficients in the input)\n";
+	cout <<"-s file    file with the pairs of states to be computed, the other overlaps are zeroed\n";
+	cout <<"-a, -b     align the phases of the rows (-a) or columns (-b) of the overlap matrix, using the file phases.old\n";
+	cout <<"-o         do not use phases.old\n";
+	cout <<"-T thr     threshold for forgetting the stored phase difference of states which exchanged their character, default 0.02\n";
+	cout <<"-N         print also the orthonormalized overlap matrix\n";
+	cout <<"-L         print also the logarithm of the overlap matrix\n";
+	cout <<"-S         compute only the MO overlaps (files SMO.0, SMO.1)\n";
+	exit(0);
+        }
 }
 if(nooldphase) useoldphase=0;
 
@@ -1235,12 +1647,15 @@ if(nooldphase) useoldphase=0;
 cout << "Number of (not frozen) inactive orbitals = "<<inactive<<endl;
 cout << "Excitation rank threshold = "<<excitrank<<endl;
 cout << "Screening threshold = "<<screeningthr<<endl;
+if(method<0||method>2) laerror("illegal algorithm in the -m option (3 is not implemented yet)");
+if(method==1) cout <<"Algorithm with tables of alpha and beta strings (-m 1): the options -t, -e, -A and -i are ignored\n";
+if(method==2) cout <<"Closed formulas for CIS-type and spin-flip wave functions (-m 2): the options -t, -e, -A and -i are used only if it falls back to -m 0\n";
 
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
 NRMat<REAL> SCI;
 
-if(type) SCI = docigugaoverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only);
-else SCI = docislateroverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only);
+if(type) SCI = docigugaoverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only,method);
+else SCI = docislateroverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only,method);
 
 
 
