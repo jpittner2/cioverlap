@@ -41,10 +41,12 @@ char hostname[256];
 gethostname(hostname, 256);
 
 char path[1024];
-path[0]=0;
-ssize_t r=readlink("/proc/self/exe", path, 1024);
+ssize_t r=readlink("/proc/self/exe", path, 1023);
+path[r>0?r:0]=0; //readlink does not terminate the string
 
-out <<"Executed as "<<path <<" on "<<timestamp<< " at "<<hostname<<" in "<<get_current_dir_name()<<" by "<<cuserid(NULL)<<endl;
+const char *dir=get_current_dir_name(); //NULL in the stream would silence all further output
+const char *user=cuserid(NULL);
+out <<"Executed as "<<path <<" on "<<timestamp<< " at "<<hostname<<" in "<<(dir?dir:"unknown")<<" by "<<(user?user:"unknown")<<endl;
 
 out <<"Program version = "<<gelfand_version<<endl;
 
