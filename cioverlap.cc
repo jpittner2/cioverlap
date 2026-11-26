@@ -439,15 +439,21 @@ Ssl.add(itrue,ktrue,dd);
 }
 
 
+//largest condition number of the overlap block of the frozen core and common orbitals for which they are eliminated in -m 1
+#ifndef STRINGS_MAXCOND
+#define STRINGS_MAXCOND 1e6
+#endif
+
 //factors of one spin: determinants of the MO overlaps of pairs of strings (bra string, ket string)
 //the frozen core orbitals and the orbitals common to all strings are eliminated by the pivot transform,
 //so that only determinants of the dimension of the remaining orbitals of a string are computed
+//(unless their overlap block is ill-conditioned, see STRINGS_MAXCOND)
 struct stringfactors
 	{
 	NRMat<REAL> S; //MO overlaps after the pivot transform with respect to the eliminated orbitals
 	REAL det0; //determinant of the overlap block of the eliminated orbitals
-	NRMat<int> rest; //the remaining orbitals of each string (no columns if there are none)
-	NRVec<int> sign; //parity of moving the eliminated orbitals of each string in front of the remaining ones
+	NRMat<int> rest; //the orbitals of each string which are not eliminated (no columns if there are none)
+	NRVec<int> sign; //parity of moving the eliminated orbitals of each string in front of the others
 	stringfactors(const NRMat<REAL> &Smo, const NRMat<spinorbindex> &strings, const int ncore);
 	void block(const int *rows, const int nrows, const int *cols, const int ncols, NRMat<REAL> &f) const; //f(i,j) for the strings rows[i] and cols[j]
 	};
@@ -474,13 +480,39 @@ int j=ncore;
 for(int o=ncore; o<norb; ++o) if(count[o]==nstr && nstr>0) common[j++]=o;
 }
 det0=1.;
-S= ncommon? pivot_transform(Smo,common,common,&det0) : Smo;
+const int nrest=nel-(ncommon-ncore);
+if(nstr==0 || nrest==0) //a single string made of common orbitals only: its factor is the determinant of their overlaps
+	{
+	if(ncommon) det0=determinant(Smo.submatrix(common,common));
+	return;
+	}
+sign.resize(nstr);
+if(ncommon)
+	{
+	//the elimination needs a well-conditioned overlap block of the eliminated orbitals (it is not, if one of them
+	//changed its character between the geometries); otherwise they are left in the determinants, in front of the others
+	const REAL cond=CondNumber(Smo.submatrix(common,common),'1');
+	if(!(cond<=STRINGS_MAXCOND))
+		{
+		char buf[32];
+		sprintf(buf,"%.1e",cond);
+		cout <<"WARNING: -m 1: the overlap block of the frozen core orbitals and of the orbitals common to all strings of one spin is ill-conditioned (condition number "<<buf<<"), they are not eliminated from the determinants"<<endl;
+		S=Smo;
+		rest.resize(nstr,ncore+nel);
+		for(int i=0; i<nstr; ++i)
+			{
+			for(int o=0; o<ncore; ++o) rest(i,o)=o;
+			for(int e=0; e<nel; ++e) rest(i,ncore+e)=strings(i,e)-1;
+			sign[i]=1;
+			}
+		return;
+		}
+	S=pivot_transform(Smo,common,common,&det0);
+	}
+else S=Smo;
 
 //the remaining orbitals of each string and the parity of moving the common ones in front of them
-const int nrest=nel-(ncommon-ncore);
-if(nstr==0 || nrest==0) return; //a single string made of common orbitals only
 rest.resize(nstr,nrest);
-sign.resize(nstr);
 for(int i=0; i<nstr; ++i)
 	{
 	int n=0;
@@ -494,26 +526,109 @@ for(int i=0; i<nstr; ++i)
 	}
 }
 
+//consecutive ket strings cols[] have the same leading orbitals, since the distinct strings are sorted (the result does not depend
+//on it, only the time): the determinant is therefore eliminated column by column with pivoting over the rows, which are not moved,
+//so that the eliminated leading columns are kept for the next ket string as far as its orbitals are the same
+//the last column is not eliminated at all, the determinant being linear in it:
+//det = sum_k y[k] S(orbital k of the bra string, last orbital of the ket string), where y is computed once for the leading columns
 void stringfactors::block(const int *rows, const int nrows, const int *cols, const int ncols, NRMat<REAL> &f) const
 {
-const int nrest=rest.ncols();
+const int n=rest.ncols();
 f.resize(nrows,ncols);
-if(nrest==0) //a single string made of the eliminated orbitals only
+if(n==0) //a single string made of the eliminated orbitals only
 	{
 	for(int i=0; i<nrows; ++i) for(int j=0; j<ncols; ++j) f(i,j)=det0;
 	return;
 	}
-NRMat<REAL> w(nrest,nrest);
+const int norb=S.nrows();
+NRMat<REAL> c(norb,n); //c(o,k) = S(orbital k of the bra string, o): the possible columns of the determinant, contiguous
+NRMat<REAL> L(n,n); //L(r,m) multiplier of the row r in the step m
+NRVec<REAL> x(n),t(n),y(n);
+NRVec<REAL> detp(n+1); //determinant of the leading columns including the sign of the pivoting, zero if they are singular
+NRVec<int> piv(n); //pivot row of each step
+NRMat<int> rem(n+1,n); //rows not yet used as pivots before each step, in increasing order
+NRVec<int> prev(n); //orbitals of the eliminated columns
 for(int i=0; i<nrows; ++i)
 	{
 	const int *ri=rest[rows[i]];
 	const REAL si=sign[rows[i]]*det0;
 	REAL *fi=f[i];
+	for(int k=0; k<n; ++k)
+		{
+		const REAL *s=S[ri[k]];
+		for(int o=0; o<norb; ++o) c(o,k)=s[o];
+		}
+	int valid= -1; //number of leading columns eliminated for this bra string (-1: not even y is available)
+	detp[0]=1.;
+	for(int k=0; k<n; ++k) rem(0,k)=k;
 	for(int j=0; j<ncols; ++j)
 		{
 		const int *rj=rest[cols[j]];
-		for(int k=0; k<nrest; ++k) for(int l=0; l<nrest; ++l) w(k,l)=S(ri[k],rj[l]);
-		fi[j]=si*sign[cols[j]]*determinant_destroy(w);
+		int same=0;
+		while(same<valid && prev[same]==rj[same]) ++same;
+		if(same<n-1 || valid<0)
+			{
+			for(int l=same; l<n-1; ++l)
+				{
+				prev[l]=rj[l];
+				if(detp[l]==0.) {detp[l+1]=0.; continue;}
+				//the column after the previous steps: first its values t in the pivot rows, then the remaining rows
+				const REAL *co=c[rj[l]];
+				for(int m=0; m<l; ++m)
+					{
+					const REAL *lm=L[piv[m]];
+					REAL s=co[piv[m]];
+					for(int q=0; q<m; ++q) s-=lm[q]*t[q];
+					t[m]=s;
+					}
+				const int *rl=rem[l];
+				for(int q=0; q<n-l; ++q)
+					{
+					const REAL *lr=L[rl[q]];
+					REAL s=co[rl[q]];
+					for(int m=0; m<l; ++m) s-=lr[m]*t[m];
+					x[rl[q]]=s;
+					}
+				//pivot
+				int p=rl[0];
+				int parity=0;
+				REAL big=abs(x[p]);
+				for(int q=1; q<n-l; ++q) if(abs(x[rl[q]])>big) {big=abs(x[rl[q]]); p=rl[q]; parity=q;}
+				if(!(big>=LA_precision<REAL>::det_tiny())) {detp[l+1]=0.; continue;} //singular, as in determinant() of LA
+				piv[l]=p;
+				detp[l+1]= parity&1 ? -detp[l]*x[p] : detp[l]*x[p];
+				const REAL r=1./x[p];
+				int *rn=rem[l+1];
+				for(int q=0; q<n-l; ++q) if(rl[q]!=p)
+					{
+					*rn++=rl[q];
+					L(rl[q],l)=x[rl[q]]*r;
+					}
+				}
+			valid=n-1;
+			if(detp[n-1]!=0.) //the value left in the last row after the elimination of a column x is sum_k y[k] x[k]
+				{
+				const int last=rem(n-1,0);
+				y.clear();
+				for(int m=0; m<n-1; ++m) t[m]= -L(last,m);
+				for(int m=n-2; m>=0; --m)
+					{
+					const REAL *lm=L[piv[m]];
+					y[piv[m]]=t[m];
+					for(int q=0; q<m; ++q) t[q]-=lm[q]*t[m];
+					}
+				y[last]=1.;
+				y*=detp[n-1];
+				}
+			}
+		if(detp[n-1]==0.) fi[j]=0.;
+		else
+			{
+			const REAL *co=c[rj[n-1]];
+			REAL s=0.;
+			for(int k=0; k<n; ++k) s+=y[k]*co[k];
+			fi[j]=si*sign[cols[j]]*s;
+			}
 		}
 	}
 }
