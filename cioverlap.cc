@@ -23,7 +23,7 @@
 //NO particular order of determinants is assumed - all dets are listed in Slaterfile and CI coefficients
 //in matching order are in the input
 //
-//-m selects the algorithm (notes and references in doc/cioverlap.tex):
+//-m selects the algorithm (notes and references in doc/cioverlap.tex), the default is 2:
 //0 the original one: loop over pairs of determinants with screening (-t, -e, -A) and precomputed elimination of inactive orbitals (-i)
 //1 string tables: the determinants are split into distinct alpha and beta strings, the determinant of the MO overlaps is computed
 //  once for each pair of strings (frozen core orbitals and orbitals common to all strings are eliminated beforehand)
@@ -31,7 +31,7 @@
 //2 closed formulas for CIS-type wave functions (single replacements in one spin from a common reference) and for spin-flip lists
 //  (one electron removed from one spin and added to the other): no determinants for pairs of strings, only matrix products
 //  if the overlap block of the reference orbitals is ill-conditioned (the reference changed its character between the geometries),
-//  a warning is printed and the overlap is computed by 1 if its tables are not too large, otherwise by 0
+//  a warning is printed and the overlap is computed by 1; other wave functions are computed by 1 as well
 
 #undef oldversion
 
@@ -966,10 +966,6 @@ return result;
 #ifndef CIS_MAXCOND
 #define CIS_MAXCOND 1e6
 #endif
-//-m 2 falls back to -m 1 only if the two tables of -m 1 together have at most this number of elements (1 GB), otherwise to -m 0
-#ifndef CIS_MAXTABLES
-#define CIS_MAXTABLES 125000000.
-#endif
 
 //for -m 2: describe the strings of one spin as a set of reference orbitals with at most one hole and at most one particle
 //kind 0: the reference are the most occupied orbitals (the strings are single replacements), 1: the orbitals common to all strings
@@ -1045,7 +1041,8 @@ return true;
 //D Sigma_vw for strings with a particle v, w added and D M_ji for strings with a hole i, j (signs in holesparticles)
 //CIS: S_IJ = Da Db [(c0_I + x_I)(c0'_J + y_J) + sum_spin Tr(C_I^T M^T C'_J Sigma^T)], x_I = sum_spin Tr(C_I X), y_J = sum_spin Tr(C'_J^T Y)
 //spin-flip: S_IJ = Dp Dh Tr(C_I^T M_h^T C'_J Sigma_p^T), h is the spin with the hole and p the spin with the particle
-//if s_oo is ill-conditioned, nothing is computed and method is changed to 1 or 0 for the caller to use that algorithm
+//if the determinants are not of these kinds or s_oo is ill-conditioned, nothing is computed and method is changed to 1
+//for the caller to use that algorithm
 static NRMat<REAL> CIoverlap_cis(const NRMat<REAL> &brasl, const NRMat<REAL> &ketsl, const NRMat<REAL> (&Smo)[2], const slaterbasis &slaters, const int ncore, const NRVec<SPMatindex> *slperm, int &method)
 {
 const lexindex sl=slaters.nrows();
@@ -1073,7 +1070,12 @@ for(int pspin=0; pspin<2 && !ok; ++pspin) //spin-flip, pspin is the spin with th
 	kind[1-pspin]= -1;
 	ok=holesparticles(strings[0],weight[0],kind[0],ncore,norb,ref[0],virt[0],hp[0]) && holesparticles(strings[1],weight[1],kind[1],ncore,norb,ref[1],virt[1],hp[1]);
 	}
-if(!ok) laerror("-m 2: the determinants are neither single replacements from one reference nor a spin-flip list, use -m 1");
+if(!ok)
+	{
+	method=1;
+	cout <<"The determinants are neither single replacements from one reference nor a spin-flip list, the overlap is computed by -m 1"<<endl;
+	return NRMat<REAL>();
+	}
 const bool spinflip= kind[0]!=0;
 cout <<"Number of determinants in the wavefunctions = "<<sl<<endl;
 cout <<"Number of distinct alpha and beta strings = "<<weight[0].size()<<" "<<weight[1].size()<<endl;
@@ -1086,7 +1088,7 @@ for(int spin=0; spin<2; ++spin) if(ref[spin].size() && virt[spin].size())
 	const REAL cond=CondNumber(Smo[spin].submatrix(ref[spin],ref[spin]),'1');
 	if(!(cond<=CIS_MAXCOND))
 		{
-		method= (REAL)weight[0].size()*weight[0].size()+(REAL)weight[1].size()*weight[1].size() <= CIS_MAXTABLES ? 1:0;
+		method=1;
 		char buf[32];
 		sprintf(buf,"%.1e",cond);
 		cout <<"WARNING: -m 2: the overlap block of the reference "<<(spin?"beta":"alpha")<<" orbitals is ill-conditioned (condition number "<<buf<<"), the overlap is computed by -m "<<method<<endl;
@@ -1482,14 +1484,10 @@ if(method==1||method==2) //string tables or closed formulas instead of pairs of 
 		if(sl!= (lexindex)slperm.size()) laerror("inconsistent slaterpermfile");
 		}
 	NRMat<REAL> result;
-	if(method==2) result=CIoverlap_cis(brasl,ketsl,Smo,slaters,ncore,permuteslvectors?&slperm:NULL,method); //may change method to 1 or 0
+	if(method==2) result=CIoverlap_cis(brasl,ketsl,Smo,slaters,ncore,permuteslvectors?&slperm:NULL,method); //may change method to 1
 	if(method==1) result=CIoverlap_strings(brasl,ketsl,Smo,slaters,ncore,permuteslvectors?&slperm:NULL);
-	if(method)
-		{
-		if(screening_mask) for(int i=0; i<result.nrows(); ++i) for(int j=0; j<result.ncols(); ++j) if((*screening_mask)(i,j) == 0) result(i,j)=0;
-		return result;
-		}
-	if(truncation>=0) make_excitlist=true; //the pairs of determinants need the list which was not prepared for -m 2
+	if(screening_mask) for(int i=0; i<result.nrows(); ++i) for(int j=0; j<result.ncols(); ++j) if((*screening_mask)(i,j) == 0) result(i,j)=0;
+	return result;
 	}
 
 //precompute and store in a file a list giving all determinants to consider from given one in the Ssl computation
@@ -1928,7 +1926,7 @@ int inactive=0;
 NRMat<int> *activerange=NULL;
 bool computenormalized = false;
 bool computelog = false;
-int method=0;
+int method=2;
 //options can be given in any order: repeat until no option is recognized
 for(char **argv0=NULL; argv0!=argv;)
 {
@@ -2051,9 +2049,10 @@ if(argc>1  && !strcmp(argv[1],"-h"))
 	cout <<"           slaterstringsfile (-m 1 and 2; it is checked against the slaterfile and replaced if it does not belong to it)\n";
 	cout <<"input: nbas ncore ndisc nelec (type 0) or nbas ncore ndisc (type 1), AO overlap of the doubled molecule, bra MO coefficients, ket MO coefficients\n";
 	cout <<"options (in any order):\n";
-	cout <<"-m n       algorithm: 0 pairs of determinants with screening (default), 1 tables of alpha and beta strings (no screening),\n";
-	cout <<"           2 closed formulas for CIS-type and spin-flip wave functions (no screening); if the overlap of the reference orbitals\n";
-	cout <<"           is ill-conditioned, a warning is printed and 1 is used when its tables fit in 1 GB, otherwise 0\n";
+	cout <<"-m n       algorithm: 2 (default) closed formulas for CIS-type and spin-flip wave functions; for other wave functions,\n";
+	cout <<"           or if the overlap of the reference orbitals is ill-conditioned (with a warning), 1 is used;\n";
+	cout <<"           1 factors for pairs of alpha and beta strings, any wave function; both are without any screening;\n";
+	cout <<"           0 the old algorithm: pairs of determinants with the screening by -t, -e, -A (approximate)\n";
 	cout <<"-t thr     neglect pairs of determinants with products of CI coefficients below thr (-m 0 only)\n";
 	cout <<"-e n       neglect pairs of determinants differing in more than n spinorbitals, default 3, negative = no restriction (-m 0 only)\n";
 	cout <<"-A i j     range of active orbitals where a different occupation does not count for -e, with -U (given before) i j for alpha and for beta (-m 0 only)\n";
@@ -2078,7 +2077,7 @@ cout << "Excitation rank threshold = "<<excitrank<<endl;
 cout << "Screening threshold = "<<screeningthr<<endl;
 if(method<0||method>2) laerror("illegal algorithm in the -m option");
 if(method==1) cout <<"Algorithm with tables of alpha and beta strings (-m 1): the options -t, -e, -A and -i are ignored\n";
-if(method==2) cout <<"Closed formulas for CIS-type and spin-flip wave functions (-m 2): the options -t, -e, -A and -i are used only if it falls back to -m 0\n";
+if(method==2) cout <<"Closed formulas for CIS-type and spin-flip wave functions, the algorithm of -m 1 for other ones (-m 2): the options -t, -e, -A and -i are ignored\n";
 
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
 NRMat<REAL> SCI;
