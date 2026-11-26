@@ -636,18 +636,13 @@ for(int i=0; i<nrows; ++i)
 
 //slaterstrings() with its result kept in slaterstringsfile: the strings depend only on the Slater basis, which stays the same
 //along a trajectory, so that they are computed in the first step only (like excitlistfile of -m 0)
-//the file starts with the number of determinants, the number of electrons and a checksum of the Slater basis;
+//the file starts with the number of determinants, the number of electrons and the hash of the Slater basis (hash() of LA);
 //a file which does not belong to the present Slater basis or is unfinished is replaced with a warning
 static NRVec<slater_in_strings> cachedslaterstrings(const slaterbasis &slaters, NRMat<spinorbindex> (&strings)[2])
 {
 const lexindex sl=slaters.nrows();
 const int nelec=slaters.ncols();
-unsigned long long header[3]={sl,(unsigned long long)nelec,14695981039346656037ULL}; //the checksum is FNV-1a
-for(lexindex k=0; k<sl; ++k)
-	{
-	const spinorbindex *s=slaters[k];
-	for(int e=0; e<nelec; ++e) header[2]=(header[2]^(unsigned short)s[e])*1099511628211ULL;
-	}
+const unsigned long long header[3]={sl,(unsigned long long)nelec,slaters.hash()};
 int f=open("slaterstringsfile",O_CREAT|O_RDWR|O_LARGEFILE,0777); if(f<0) {perror("cannot open slaterstringsfile");laerror("IO error");}
 NRVec<slater_in_strings> ds;
 unsigned long long h[3];
@@ -691,11 +686,7 @@ for(int spin=0; spin<2; ++spin)
 	NRVec<int> count(0,nstr[spin]);
 	for(lexindex k=0; k<(lexindex)ds.size(); ++k)
 		{
-		unsigned long long x=((unsigned long long)ds[k].string[1-spin]+1)*0x9E3779B97F4A7C15ULL;
-		x^=x>>29;
-		x*=0xBF58476D1CE4E5B9ULL;
-		x^=x>>32;
-		h[ds[k].string[spin]]+=x; //independent of the order of the determinants
+		h[ds[k].string[spin]]+=hash_mix(ds[k].string[1-spin],0); //the sum is independent of the order of the determinants
 		++count[ds[k].string[spin]];
 		}
 	std::map<std::pair<unsigned long long,int>,int> classes;
