@@ -1731,7 +1731,72 @@ return CIoverlap_slater(uhf,brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlis
 
 
 
-NRMat<REAL> docigugaoverlap(bool uhf, REAL screeningthr, int excitrank, NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL,bool SMO_only=false,int method=0)
+//defaults of the option -C: largest deviations from orthonormality of the MOs and of the CI vectors accepted by the check of the input
+//the one for the MOs is this large only as long as some interfaces supply the AO overlap with a few digits
+#ifndef CHECK_MOTHRESHOLD
+#define CHECK_MOTHRESHOLD 1e-1
+#endif
+#ifndef CHECK_CITHRESHOLD
+#define CHECK_CITHRESHOLD 1e-6
+#endif
+
+//largest element (in the absolute value) of C^T S C - 1 for the AO overlap S and the MO coefficients in the columns of C
+static REAL nonorthonormality(const NRMat<REAL> &S, const NRMat<REAL> &C)
+{
+NRMat<REAL> x=C.transpose()*(S*C);
+for(int i=0; i<x.nrows(); ++i) x(i,i)-=1.;
+return abs(x.amax());
+}
+
+//check of the input (option -C): the bra MOs have to be orthonormal in the first half of the AO overlap of the doubled molecule and the
+//ket MOs in the second one (so that exchanged halves are found), and the bra CI vectors and the ket CI vectors have to be orthonormal
+//(overlap of the vectors of coefficients, the determinants or CSFs of one geometry being orthonormal)
+//the deviations are printed, and if any of them exceeds its threshold, the program stops; a zero threshold switches that check off
+static void checkinput(const REAL mothreshold, const REAL cithreshold, const bool uhf, const NRMat<REAL> &bras, const NRMat<REAL> &kets, const NRMat<REAL> &Sraw, const NRMat<REAL> (&braLCAO)[2], const NRMat<REAL> (&ketLCAO)[2])
+{
+const int ao=braLCAO[0].nrows();
+if(Sraw.nrows()!=2*ao || Sraw.ncols()!=2*ao) laerror("-C: the dimensions of the AO overlap and of the MO coefficients are inconsistent");
+const NRMat<REAL> S11=Sraw.submatrix(0,ao-1,0,ao-1);
+const NRMat<REAL> S22=Sraw.submatrix(ao,2*ao-1,ao,2*ao-1);
+cout.setf(ios::scientific,ios::floatfield);
+const streamsize precision=cout.precision(1);
+cout <<"Check of the input (-C), largest deviations from orthonormality:"<<endl;
+bool mobad=false;
+if(mothreshold>0) for(int spin=0; spin<(uhf?2:1); ++spin)
+	{
+	const REAL b=nonorthonormality(S11,braLCAO[spin]);
+	const REAL k=nonorthonormality(S22,ketLCAO[spin]);
+	cout <<"bra "<<(uhf?(spin?"beta ":"alpha "):"")<<"MOs in the first half of the AO overlap "<<b<<", ket "<<(uhf?(spin?"beta ":"alpha "):"")<<"MOs in the second half "<<k<<" (accepted up to "<<mothreshold<<")"<<endl;
+	if(!(b<=mothreshold && k<=mothreshold)) mobad=true;
+	}
+bool exchanged=mobad;
+if(mobad) for(int spin=0; spin<(uhf?2:1); ++spin) //are the two halves exchanged?
+	{
+	const REAL b=nonorthonormality(S22,braLCAO[spin]);
+	const REAL k=nonorthonormality(S11,ketLCAO[spin]);
+	cout <<"bra "<<(uhf?(spin?"beta ":"alpha "):"")<<"MOs in the second half of the AO overlap "<<b<<", ket "<<(uhf?(spin?"beta ":"alpha "):"")<<"MOs in the first half "<<k<<endl;
+	if(!(b<=mothreshold && k<=mothreshold)) exchanged=false;
+	}
+bool cibad=false;
+if(cithreshold>0 && bras.nrows() && kets.nrows())
+	{
+	NRMat<REAL> x=bras.transpose()*bras;
+	for(int i=0; i<x.nrows(); ++i) x(i,i)-=1.;
+	const REAL b=abs(x.amax());
+	x=kets.transpose()*kets;
+	for(int i=0; i<x.nrows(); ++i) x(i,i)-=1.;
+	const REAL k=abs(x.amax());
+	cout <<"bra CI vectors "<<b<<", ket CI vectors "<<k<<" (accepted up to "<<cithreshold<<")"<<endl;
+	if(!(b<=cithreshold && k<=cithreshold)) cibad=true;
+	}
+cout.setf(ios::fixed,ios::floatfield);
+cout.precision(precision);
+if(exchanged) laerror("-C: the two halves of the AO overlap of the doubled molecule are exchanged: the bra MOs are orthonormal in the second half and the ket MOs in the first one");
+if(mobad) laerror("-C: the MOs are not orthonormal in the AO overlap of their geometry");
+if(cibad) laerror("-C: the CI vectors are not orthonormal");
+}
+
+NRMat<REAL> docigugaoverlap(bool uhf, REAL screeningthr, int excitrank, NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL,bool SMO_only=false,int method=0,REAL checkmo=0,REAL checkci=0)
 {
 NRVec<gelfpat> gelfbasis;
 
@@ -1776,6 +1841,7 @@ cin >> braLCAO[0];
 if(uhf) cin >> braLCAO[1]; else  braLCAO[1] = braLCAO[0];
 cin >> ketLCAO[0];
 if(uhf) cin >> ketLCAO[1]; else ketLCAO[1] = ketLCAO[0];
+if(checkmo>0||checkci>0) checkinput(checkmo,checkci,uhf,bras,kets,Sraw,braLCAO,ketLCAO);
 
 NRMat<REAL> SCI = CIoverlap(uhf, bras, kets, Sraw, braLCAO, ketLCAO, mydrt, slaterfile, citrfile, excitlistfile, ncore, ndisc, true, true, excitrank,inverseorb,inverselex,slaterorder,screeningthr,activerange,inactive,screening_mask,SMO_only,method);
 
@@ -1789,7 +1855,7 @@ return SCI;
 
 
 
-NRMat<REAL> docislateroverlap(bool uhf, REAL screeningthr, int excitrank,NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL, bool SMO_only=false, int method=0)
+NRMat<REAL> docislateroverlap(bool uhf, REAL screeningthr, int excitrank,NRMat<int> *activerange=NULL,int inactive=0, char *screening_mask_file=NULL, bool SMO_only=false, int method=0, REAL checkmo=0, REAL checkci=0)
 {
 
 //NOTE: ncore are only such core orbitals which are not included in slaterfile
@@ -1864,6 +1930,7 @@ cin >> braLCAO[0];
 if(uhf) cin >> braLCAO[1]; else  braLCAO[1] = braLCAO[0];
 cin >> ketLCAO[0];
 if(uhf) cin >> ketLCAO[1]; else ketLCAO[1] = ketLCAO[0];
+if(checkmo>0||checkci>0) checkinput(checkmo,checkci,uhf,bras,kets,Sraw,braLCAO,ketLCAO);
 
 
 bool make_excitlist=true;
@@ -1918,6 +1985,8 @@ NRMat<int> *activerange=NULL;
 bool computenormalized = false;
 bool computelog = false;
 int method=2;
+REAL checkmo=CHECK_MOTHRESHOLD;
+REAL checkci=CHECK_CITHRESHOLD;
 //options can be given in any order: repeat until no option is recognized
 for(char **argv0=NULL; argv0!=argv;)
 {
@@ -2031,6 +2100,13 @@ if(argc>2 && !strcmp(argv[1],"-m"))
         argc -=2; argv+=2;
         }
 
+if(argc>3 && !strcmp(argv[1],"-C"))
+        {
+        sscanf(argv[2],"%lf",&checkmo);
+        sscanf(argv[3],"%lf",&checkci);
+        argc -=3; argv+=3;
+        }
+
 if(argc>1  && !strcmp(argv[1],"-h"))
         {
 	cout <<"Usage: cioverlap [options] [type] <input\n";
@@ -2056,6 +2132,9 @@ if(argc>1  && !strcmp(argv[1],"-h"))
 	cout <<"-N         print also the orthonormalized overlap matrix\n";
 	cout <<"-L         print also the logarithm of the overlap matrix\n";
 	cout <<"-S         compute only the MO overlaps (files SMO.0, SMO.1)\n";
+	cout <<"-C tmo tci check of the input, defaults 1e-1 1e-6, 0 = no check: the bra MOs must be orthonormal in the first half of the AO overlap\n";
+	cout <<"           and the ket MOs in the second one within tmo, the bra CI vectors and the ket CI vectors must be orthonormal within tci;\n";
+	cout <<"           the largest deviations are printed and the program stops if one of them exceeds its threshold\n";
 	exit(0);
         }
 }
@@ -2073,8 +2152,8 @@ if(method==2) cout <<"Closed formulas for CIS-type and spin-flip wave functions,
 int type=0; if(argc>1) sscanf(argv[1],"%d",&type);
 NRMat<REAL> SCI;
 
-if(type) SCI = docigugaoverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only,method);
-else SCI = docislateroverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only,method);
+if(type) SCI = docigugaoverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only,method,checkmo,checkci);
+else SCI = docislateroverlap(uhf,screeningthr,excitrank,activerange,inactive,screening_mask_file,SMO_only,method,checkmo,checkci);
 
 
 
