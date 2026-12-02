@@ -75,7 +75,7 @@ class general_secondquantized_hamiltonian : public general_implicit_operator<F> 
 
 typedef general_secondquantized_hamiltonian<FIELD> secondquantized_hamiltonian;
 
-enum hamiltonian_type {quantchem=0, quantchem_uhf=1, hubbard=2, general_2body=3};
+enum hamiltonian_type {quantchem=0, quantchem_uhf=1, hubbard=2, general_2body=3, relativistic=4}; //relativistic: spinors in the standard numbering A = 1..n, B = n+1..2n (doc/cauga3.tex)
 
 typedef NRSMat_from1<FIELD> OneElInt;
 typedef NRSMat_from1<SparseMat<REAL> > Ugenerators;
