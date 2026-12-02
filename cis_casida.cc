@@ -117,8 +117,8 @@ for(int i=0; i<nstate-1; ++i)
 		//must be same order of loops as in cis_slatergen case so that coefficients correspond to determinants
 		int ithru=0;
 		for(int spin=0; spin<=1; ++spin)
-			for(int iocc=0; iocc<nocc[spin]; ++iocc)
-				for(int ivirt=0; ivirt<nvirt[spin]; ++ivirt)
+			for(int iocc=0; iocc<nocc_eff[spin]; ++iocc)
+				for(int ivirt=0; ivirt<nvirt_eff[spin]; ++ivirt)
 					{
 					double casidafactor=1.;
 					if(do_casida) casidafactor= sqrt( (orbener[spin][ivirt+ncore+nocc[spin]] - orbener[spin][iocc+ncore+inactive_occ]) / (energies[i+1] - energies[0]));
