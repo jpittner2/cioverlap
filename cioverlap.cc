@@ -1732,9 +1732,10 @@ return CIoverlap_slater(uhf,brasl,ketsl,Sraw,braLCAO,ketLCAO,slaterfile,excitlis
 
 
 //defaults of the option -C: largest deviations from orthonormality of the MOs and of the CI vectors accepted by the check of the input
-//the one for the MOs is this large only as long as some interfaces supply the AO overlap with a few digits
+//accurate inputs give below 1e-8; the AO overlap with 5 decimals (Turbomole >= 7.5 print) gives 1e-3..5e-2 and exchanged halves of the
+//doubled molecule (Columbus interface) 4e-2..6e-2, both stop the program with these defaults
 #ifndef CHECK_MOTHRESHOLD
-#define CHECK_MOTHRESHOLD 1e-1
+#define CHECK_MOTHRESHOLD 1e-6
 #endif
 #ifndef CHECK_CITHRESHOLD
 #define CHECK_CITHRESHOLD 1e-6
@@ -2132,7 +2133,7 @@ if(argc>1  && !strcmp(argv[1],"-h"))
 	cout <<"-N         print also the orthonormalized overlap matrix\n";
 	cout <<"-L         print also the logarithm of the overlap matrix\n";
 	cout <<"-S         compute only the MO overlaps (files SMO.0, SMO.1)\n";
-	cout <<"-C tmo tci check of the input, defaults 1e-1 1e-6, 0 = no check: the bra MOs must be orthonormal in the first half of the AO overlap\n";
+	cout <<"-C tmo tci check of the input, defaults 1e-6 1e-6, 0 = no check: the bra MOs must be orthonormal in the first half of the AO overlap\n";
 	cout <<"           and the ket MOs in the second one within tmo, the bra CI vectors and the ket CI vectors must be orthonormal within tci;\n";
 	cout <<"           the largest deviations are printed and the program stops if one of them exceeds its threshold\n";
 	exit(0);
