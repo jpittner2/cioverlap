@@ -16,8 +16,10 @@ echo -n $head
 echo -n ' dated '
 echo -n `git show -s --format=%ci $head`
 echo -n ' compiled on ' `date` 'at' `hostname` 'by' `whoami`
-#the argument is the DEBUGOPT of the build (Makefile)
-case "$1" in *DEBUG*) echo -n ' (debug build)';; *) echo -n ' (production build)';; esac
+#the argument is the DEBUGOPT and the COMPLEXOPT of the build (Makefile)
+case "$1" in *DEBUG*) echo -n ' (debug build';; *) echo -n ' (production build';; esac
+#and the COMPLEXOPT
+case "$1" in *COMPLEX*) echo -n ', complex version)';; *) echo -n ')';; esac
 echo -n '"'
 echo ';' 
 

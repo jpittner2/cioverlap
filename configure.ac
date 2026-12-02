@@ -4,6 +4,9 @@
 AC_PREREQ([2.61])
 AC_INIT([tiny], [1.0], [jiri@pittnerovi.com])
 AC_CONFIG_HEADERS([config.h])
+#the programs of the complex version (--enable-complex) are installed with the suffix _complex, unless --program-suffix
+#is given, so that the real and the complex version can be installed together (must precede AM_INIT_AUTOMAKE)
+if test "x$enable_complex" = xyes && test "x$program_suffix" = xNONE; then program_suffix=_complex; fi
 AM_INIT_AUTOMAKE([-Wall -Werror foreign])
 
 # Checks for programs.
@@ -136,6 +139,8 @@ AC_ARG_ENABLE([complex],[  --enable-complex to compile complex-valued version [[
      esac],
  ,)
 AC_SUBST([COMPLEXOPT])
+#in the complex version only the programs which support it are built (Makefile.am)
+AM_CONDITIONAL([COMPLEX],[test -n "$COMPLEXOPT"])
 
 
 OPTIMIZEOPT="-O3 -finline-limit=1000"

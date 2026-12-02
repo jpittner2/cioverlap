@@ -1,6 +1,11 @@
 noinst_HEADERS = version.h gelfand.h lbinom.h sifs.h basic.h drt.h options.h readintegrals.h
 
+if COMPLEX
+else
 bin_PROGRAMS = civecconsolidate civeccompare matrix2bin bin2smatrix bin2matrix bin4index readsifs cioverlap cis_slatergen cis_casida
+
+endif
+
 
 
 civecconsolidate_SOURCES = civecconsolidate.cc drt.cc gelfand.cc lbinom.cc
@@ -42,5 +47,5 @@ LIBS += $(FLIBS) $(FCLIBS) $(MKLLIB) $(NLOPTLIB) $(LIBERTY) $(STATICOPT)
 
 .PHONY: always
 version.cc: always
-	./get_git_version $(DEBUGOPT) >version.cc
+	(cd $(srcdir) && ./get_git_version "$(DEBUGOPT) $(COMPLEXOPT)") >version.cc
 
