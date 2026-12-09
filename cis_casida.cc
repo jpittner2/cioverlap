@@ -40,13 +40,21 @@
 #include "qsort.h"
 
 
-void socis_put(const int civec_socis_file,const NRMat<REAL> &cis_coefs, const NRVec<REAL> &energies)
+//wave functions in the binary format of socis (switch ',' without '/'): for each excited state its excitation energy and the
+//coefficients of the configuration state functions, without the reference: RHF singlets one CSF per excitation i->a, whose
+//coefficient is sqrt(2) times that of each of the two determinants of the pair; spin-flip list (triplets, -S) the determinants as they are
+//energies: ground state first (as read), cis_coefs: excited states only
+void socis_put(const int civec_socis_file,const NRMat<REAL> &cis_coefs, const NRVec<REAL> &energies, const bool spinflip)
 {
-if(energies.size()!=cis_coefs.nrows()) laerror("mismatch between dimension of energies and cis_coefs");
-for(int i=0; i<energies.size(); ++i)
+if(energies.size()!=cis_coefs.nrows()+1) laerror("mismatch between dimension of energies and cis_coefs");
+const int ncsf= spinflip? cis_coefs.ncols() : (cis_coefs.ncols()-1)/2;
+NRVec<REAL> csf(ncsf);
+for(int i=0; i<cis_coefs.nrows(); ++i)
 	{
-	write(civec_socis_file, &energies[i], sizeof(REAL));
-	write(civec_socis_file, &cis_coefs(i,0), sizeof(REAL)*cis_coefs.ncols());
+	REAL e=energies[i+1]-energies[0];
+	for(int k=0; k<ncsf; ++k) csf[k]= spinflip? cis_coefs(i,k) : sqrt(2.)*cis_coefs(i,1+2*k);
+	if(sizeof(REAL)!=write(civec_socis_file, &e, sizeof(REAL))) laerror("write error in socis_put");
+	if((ssize_t)(ncsf*sizeof(REAL))!=write(civec_socis_file, &csf[0], ncsf*sizeof(REAL))) laerror("write error in socis_put");
 	}
 }
 
@@ -66,6 +74,7 @@ if(uhf) cout <<"UHF version\n";
 if(spinflip) cout <<"SPINFLIP version\n";
 cout <<"Using casida factors ? "<<do_casida<<endl;
 cout <<"Performing reorthonormalization ? "<<orthonormalize<<endl;
+cout <<"Normalizing each state ? "<<do_normalize<<endl;
 
 NRVec<REAL> energies;
 const NRVec<REAL> orbener[2];
@@ -91,8 +100,9 @@ int nvirt_eff[2];  nvirt_eff[0] = nvirt[0] - inactive_virt; nvirt_eff[1] = nvirt
 cout <<"nocc_eff = "<<nocc_eff[0]<<" "<<nocc_eff[1]<<endl;
 cout <<"virt_eff = "<<nvirt_eff[0]<<" "<<nvirt_eff[1]<<endl;
 
-int civec_file=open("casidawf",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(civec_file<0) {perror("cannot open");laerror("IO error");}
-int civec_socis_file=open("sociswf",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(civec_socis_file<0) {perror("cannot open");laerror("IO error");}
+int civec_file=open("casidawf",O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE,0777); if(civec_file<0) {perror("cannot open");laerror("IO error");}
+int civec_socis_file= -1; //not for UHF, which would need the format of the non-RAS build of socis
+if(!uhf) {civec_socis_file=open("sociswf",O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE,0777); if(civec_socis_file<0) {perror("cannot open");laerror("IO error");}}
 
 cout <<"cis_casida freezing "<<inactive_occ <<" discarding "<<inactive_virt<<endl;
 
@@ -167,7 +177,7 @@ for(int i=0; i<nstate-1; ++i)
 			}
             }
 //normalize
-if((do_casida||inverse_casida||do_normalize))
+if(do_normalize)
 	{
 	REAL s=xdot(cis_coefs.ncols(),cis_coefs[i],1,cis_coefs[i],1);
 	s=1./sqrt(s);
@@ -238,17 +248,17 @@ cout << "overlap check 2 after orthonormalization\n" << cis_coefs_new2 * cis_coe
 if(orthonormalize) 
 	{
 	cis_coefs_new.put(civec_file,false);
-	socis_put(civec_socis_file,cis_coefs_new,energies);
+	if(!uhf) socis_put(civec_socis_file,cis_coefs_new,energies,spinflip);
 	cout <<"Orthonormalized wavefunctions used\n";
 	}
 else 
 	{
 	cis_coefs.put(civec_file,false); 
-	socis_put(civec_socis_file,cis_coefs,energies);
+	if(!uhf) socis_put(civec_socis_file,cis_coefs,energies,spinflip);
 	cout <<"Original (non-orthonormalized) wavefunctions used\n";
 	}
 close(civec_file);
-close(civec_socis_file);
+if(!uhf) close(civec_socis_file);
 }
 
 
@@ -265,6 +275,7 @@ bool orthonormalize=false;
 bool do_casida=false;
 bool inverse_casida=false;
 bool do_normalize=false;
+bool casida_nonormalize=false; //-N: no normalization after the Casida factors of -c/-C (as socis in its Turbomole mode without _normalize_)
 bool uhf=0;
 bool spinflip=0;
 int inactive_occ=0;
@@ -279,6 +290,7 @@ if(argc>1 && !strcmp(argv[1],"-o")) {orthonormalize=true; --argc; ++argv;}
 if(argc>1 && !strcmp(argv[1],"-c")) {do_casida=true; inverse_casida=false; --argc; ++argv;}
 if(argc>1 && !strcmp(argv[1],"-C")) {inverse_casida=true; do_casida=false; --argc; ++argv;}
 if(argc>1 && !strcmp(argv[1],"-n")) {do_normalize=true; --argc; ++argv;}
+if(argc>1 && !strcmp(argv[1],"-N")) {casida_nonormalize=true; --argc; ++argv;}
 
 if(argc>2 && !strcmp(argv[1],"-i"))
         {
@@ -293,6 +305,8 @@ if(argc>2 && !strcmp(argv[1],"-I"))
         }
 }
 if(uhf&&spinflip) laerror("UHF and SPINFLIP options are incompatible");
+//the vectors with the Casida factors (-c, -C) are normalized unless -N is given; -n normalizes in any case
+if((do_casida||inverse_casida) && !casida_nonormalize) do_normalize=true;
 
 
 
