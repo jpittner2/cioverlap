@@ -40,6 +40,18 @@
 #include "qsort.h"
 
 
+void socis_put(const int civec_socis_file,const NRMat<REAL> &cis_coefs, const NRVec<REAL> &energies)
+{
+if(energies.size()!=cis_coefs.nrows()) laerror("mismatch between dimension of energies and cis_coefs");
+for(int i=0; i<energies.size(); ++i)
+	{
+	write(civec_socis_file, &energies[i], sizeof(REAL));
+	write(civec_socis_file, &cis_coefs(i,0), sizeof(REAL)*cis_coefs.ncols());
+	}
+}
+
+
+
 //NOTE: ncore is the number of "frozen" orbitals already in the TDDFT program, for which no excitations have been generated and no coefficients in tddft_coefs exist
 //in contrast, inactive_occ and inactive_virt are numbers core and virtuals to be dropped at this stage, for which there are 
 //elements in the tddft_coefs to be ignored.
@@ -80,6 +92,7 @@ cout <<"nocc_eff = "<<nocc_eff[0]<<" "<<nocc_eff[1]<<endl;
 cout <<"virt_eff = "<<nvirt_eff[0]<<" "<<nvirt_eff[1]<<endl;
 
 int civec_file=open("casidawf",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(civec_file<0) {perror("cannot open");laerror("IO error");}
+int civec_socis_file=open("sociswf",O_WRONLY|O_CREAT|O_LARGEFILE,0777); if(civec_socis_file<0) {perror("cannot open");laerror("IO error");}
 
 cout <<"cis_casida freezing "<<inactive_occ <<" discarding "<<inactive_virt<<endl;
 
@@ -225,14 +238,17 @@ cout << "overlap check 2 after orthonormalization\n" << cis_coefs_new2 * cis_coe
 if(orthonormalize) 
 	{
 	cis_coefs_new.put(civec_file,false);
+	socis_put(civec_socis_file,cis_coefs_new,energies);
 	cout <<"Orthonormalized wavefunctions used\n";
 	}
 else 
 	{
 	cis_coefs.put(civec_file,false); 
+	socis_put(civec_socis_file,cis_coefs,energies);
 	cout <<"Original (non-orthonormalized) wavefunctions used\n";
 	}
 close(civec_file);
+close(civec_socis_file);
 }
 
 
