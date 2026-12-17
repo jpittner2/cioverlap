@@ -31,5 +31,6 @@ extern REAL dipow(REAL x, int i);
 extern REAL smartpow(REAL x, REAL y);
 extern REAL gammp(REAL x, REAL y);
 extern REAL mygamma(REAL x);
+extern void boys(NRVec<REAL> &F, const REAL t); //Boys function F_m(t) = int_0^1 x^{2m} exp(-t x^2) dx for all orders m=0..F.size()-1
 extern REAL ifact2(int n);
 #endif

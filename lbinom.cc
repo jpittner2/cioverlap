@@ -17,6 +17,7 @@
 
 #include "lbinom.h"
 #include <math.h>
+#include <limits>
 //gnu scientific library, presently used for zeta only, later also gamma and incomplete gamma can be taken from it
 #ifndef NO_GSL
 #include <gsl/gsl_sf_zeta.h>
@@ -494,3 +495,33 @@ REAL gammp(REAL a,REAL x)
         }
 }
 
+
+//Boys function F_m(t) = int_0^1 x^{2m} exp(-t x^2) dx for all orders m=0..F.size()-1, relative accuracy about 2e-15 for any order and any t>=0
+//small and moderate t: the highest order from the series F_m = exp(-t) sum_k (2t)^k/((2m+1)(2m+3)...(2m+2k+1)) of positive terms,
+//summed until they are negligible, and the stable downward recursion F_{m-1} = (2t F_m + exp(-t))/(2m-1);
+//t large against the highest order: F_0 = sqrt(pi/t) erf(sqrt(t))/2 and the upward recursion, which is stable there
+void boys(NRVec<REAL> &F, const REAL t)
+{
+const int mmax=F.size()-1;
+if(mmax<0) return;
+if(t<0) laerror("negative argument of the Boys function");
+F.copyonwrite();
+const REAL e=exp(-t);
+if(t>mmax+25)
+	{
+	F[0]=0.5*sqrt(pi/t)*erf(sqrt(t));
+	for(int m=0; m<mmax; ++m) F[m+1]=((2*m+1)*F[m]-e)/(2*t);
+	}
+else
+	{
+	REAL term=1./(2*mmax+1);
+	REAL sum=term;
+	for(int k=1; term>std::numeric_limits<REAL>::epsilon()*sum; ++k)
+		{
+		term*=2*t/(2*mmax+2*k+1);
+		sum+=term;
+		}
+	F[mmax]=e*sum;
+	for(int m=mmax; m>0; --m) F[m-1]=(2*t*F[m]+e)/(2*m-1);
+	}
+}
