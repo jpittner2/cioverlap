@@ -27,6 +27,9 @@ AC_SUBST(FCLIBS)
 #and setenv CXXFLAGS "-I /opt/intel/composer_xe_2013_sp1.1.106/mkl/include/"
 MKLLIB=""
 mkl_present=1
+AC_ARG_WITH([mkl],[  --without-mkl  do not use Intel MKL even if found],[],[with_mkl=yes])
+if test "${with_mkl}" != no
+then
 AC_CHECK_LIB([mkl_intel_lp64 -lmkl_sequential -lmkl_core -lpthread], [dgemm_], [
                 echo "MKL LIBRARY FOUND"
         ] , [
@@ -34,6 +37,9 @@ AC_CHECK_LIB([mkl_intel_lp64 -lmkl_sequential -lmkl_core -lpthread], [dgemm_], [
         ])
 
 AC_CHECK_HEADER(mkl_cblas.h, [echo "MKL INCLUDE FOUND"], [mkl_present=0])
+else
+mkl_present=0
+fi
 
 if test $mkl_present == 1
 then
@@ -143,8 +149,14 @@ AC_SUBST([COMPLEXOPT])
 AM_CONDITIONAL([COMPLEX],[test -n "$COMPLEXOPT"])
 
 
-OPTIMIZEOPT="-O3 -finline-limit=1000"
-AC_ARG_ENABLE([optimize],[  --enable-optimize   to compile with optimization [[default= -O3 -finline-limit=1000]]],
+#-finline-limit is not known to clang and to the clang-based Intel compiler
+OPTIMIZEOPT="-O3"
+AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
+#ifdef __clang__
+#error
+#endif
+]])],[OPTIMIZEOPT="-O3 -finline-limit=1000"])
+AC_ARG_ENABLE([optimize],[  --enable-optimize   to compile with optimization [[default= -O3, with g++ also -finline-limit=1000]]],
     [case "${enableval}" in
      yes) ;;
      no) OPTIMIZEOPT="" ;;
